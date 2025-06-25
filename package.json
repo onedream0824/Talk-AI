@@ -1,0 +1,22 @@
+{
+  "name": "talkaiweb",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "workers/api",
+    "shared"
+  ],
+  "dependencies": {
+    "@supabase/supabase-js": "^2.50.1",
+    "clsx": "^2.1.1",
+    "eslint": "^9.29.0",
+    "framer-motion": "^12.19.1",
+    "prettier": "^3.6.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.6.2",
+    "vite": "^7.0.0",
+    "wrangler": "^3.114.9",
+    "zustand": "^5.0.5"
+  }
+}

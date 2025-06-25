@@ -1,0 +1,81 @@
+/**
+ * Welcome to Cloudflare Workers! This is your first worker.
+ *
+ * - Run `npm run dev` in your terminal to start a development server
+ * - Open a browser tab at http://localhost:8787/ to see your worker in action
+ * - Run `npm run deploy` to publish your worker
+ *
+ * Bind resources to your worker in `wrangler.jsonc`. After adding bindings, a type definition for the
+ * `Env` object can be regenerated with `npm run cf-typegen`.
+ *
+ * Learn more at https://developers.cloudflare.com/workers/
+ */
+
+import { Env } from './types';
+import { handleDomainLookup } from './handlers/domainLookup';
+import { handleSiteScraper } from './handlers/siteScraper';
+
+export default {
+	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+		const url = new URL(request.url);
+		
+		// CORS headers for all responses
+		const corsHeaders = {
+			'Access-Control-Allow-Origin': '*',
+			'Access-Control-Allow-Methods': 'GET, OPTIONS',
+			'Access-Control-Allow-Headers': 'Content-Type',
+		};
+		
+		// Handle CORS preflight
+		if (request.method === 'OPTIONS') {
+			return new Response(null, {
+				headers: corsHeaders,
+			});
+		}
+		
+		// Route handling
+		if (url.pathname === '/api/lookup' && request.method === 'GET') {
+			const response = await handleDomainLookup(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		if (url.pathname === '/api/scrape' && request.method === 'GET') {
+			const response = await handleSiteScraper(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// Health check endpoint
+		if (url.pathname === '/health' && request.method === 'GET') {
+			return new Response(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }), {
+				headers: {
+					'Content-Type': 'application/json',
+					...corsHeaders,
+				},
+			});
+		}
+		
+		// Default response for unmatched routes
+		return new Response(JSON.stringify({ 
+			error: 'Not found',
+			message: 'Available endpoints: GET /api/lookup?domain=example.com, GET /health'
+		}), {
+			status: 404,
+			headers: {
+				'Content-Type': 'application/json',
+				...corsHeaders,
+			},
+		});
+	},
+} satisfies ExportedHandler<Env>;

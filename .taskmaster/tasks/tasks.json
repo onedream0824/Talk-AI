@@ -1,0 +1,475 @@
+{
+  "master": {
+    "tasks": [
+      {
+        "id": 1,
+        "title": "Project Repository & Environment Setup",
+        "description": "Initialize monorepo with React 18 + Vite front-end and Cloudflare Workers back-end; configure Wrangler 3, Miniflare, Supabase, Secrets, and GitHub Actions skeleton.",
+        "details": "• Create Git repo, add pnpm workspaces: apps/web, workers/api, shared\n• Install wrangler@3, vite, react, supabase-js, pnpm, eslint, prettier\n• Create .dev.vars and wrangler.toml with bindings (KV, R2, DO, Secrets)\n• Add GitHub Action: pnpm i, lint, vitest, wrangler deploy --dry-run\n• Store VAPI_PROD_KEY, STRIPE_KEY, SUPABASE_URL, SUPABASE_SERVICE_KEY in GitHub/CF secrets\n• Set up CSP headers in wrangler.toml (script-src & connect-src include https://cdn.vapi.ai)",
+        "testStrategy": "Run `wrangler dev` + Miniflare; CI step runs `pnpm vite build` and `wrangler pages publish --dry-run`; assert Secrets present via `wrangler secret list`.",
+        "priority": "high",
+        "dependencies": [],
+        "status": "done",
+        "subtasks": []
+      },
+      {
+        "id": 2,
+        "title": "Vapi Web SDK Mock Scaffold",
+        "description": "Add @vapi-ai/web as dynamic import and create MSW mock for offline/local development.",
+        "details": "• `pnpm add @vapi-ai/web`\n• Split bundle with `import('@vapi-ai/web')` in AgentDemoPanel\n• Configure MSW handlers: intercept `wss://api.vapi.ai/*` + REST endpoints, echo ASSISTANT JSON after 1s\n• Include global `__VAPI_OFFLINE__` flag to toggle",
+        "testStrategy": "Vitest unit: call createAssistant w/ mock, expect MSW to return synthetic messages; coverage >90%",
+        "priority": "medium",
+        "dependencies": [
+          1
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 3,
+        "title": "DomainDiscoveryWorker (/api/lookup)",
+        "description": "Worker that validates URL, fetches traffic data, locale, and KV-caches result.",
+        "details": "• Input: ?domain=example.com\n• Steps: DNS resolve → fetch `https://domaintraffic.org/api/traffic?domain=` → Similarweb REST → compose JSON {valid, monthlyVisits, locale}\n• Cache in KV `trafficCache` w/ 12h TTL; reject non-resolving or junk domains\n• Return 429 on rate-limit",
+        "testStrategy": "Unit (Vitest): mock fetch+DNS; assert cache hit/miss\nIntegration: Wrangler dev, curl response for valid/invalid domains",
+        "priority": "high",
+        "dependencies": [
+          1
+        ],
+        "status": "done",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Project Setup & Folder Structure",
+            "description": "Create the base folder hierarchy (e.g., /workers/domainDiscovery, /tests, /lib) and scaffold key files such as index.ts, router.ts, kvClient.ts, and types.ts. Include environment configuration for KV namespace and rate-limit settings.",
+            "dependencies": [],
+            "details": "Ensure build scripts, linting, and TypeScript configuration are in place so that subsequent subtasks can drop code into the correct locations without restructuring.",
+            "status": "done",
+            "testStrategy": "Run project bootstrap script, verify folders/files exist, and run `npm run build` to confirm TypeScript compiles with no errors."
+          },
+          {
+            "id": 2,
+            "title": "Domain Validation & Rate Limiting",
+            "description": "Implement utility functions to validate domain input (RFC-compliant, DNS-resolvable, non-junk). Add middleware that tracks requests per IP and returns HTTP 429 when threshold is exceeded.",
+            "dependencies": [
+              1
+            ],
+            "details": "Use a regex + DNS lookup for validation. Store rate-limit counters in KV or durable objects with a sliding-window algorithm.",
+            "status": "done",
+            "testStrategy": "Unit tests with valid/invalid domains and simulated burst traffic to ensure 429 responses are emitted after limit."
+          },
+          {
+            "id": 3,
+            "title": "External API Integration",
+            "description": "Implement the fetch logic for GET https://domaintraffic.org/api/traffic?domain={domain}. Handle timeouts, non-200 responses, and parse JSON into typed interfaces.",
+            "dependencies": [
+              2
+            ],
+            "details": "Abstract fetch into a service layer to simplify mocking. Include exponential backoff retries for transient failures.",
+            "status": "done",
+            "testStrategy": "Mock fetch to return sample API payloads and error cases; assert correct retry behavior and error propagation."
+          },
+          {
+            "id": 4,
+            "title": "Response Processing & JSON Composition",
+            "description": "Extract monthlyVisits by summing/averaging monthlyTrends, pull visitDuration from overview, derive locale from countryDistribution, and build the simplified JSON {valid, monthlyVisits, locale}.",
+            "dependencies": [
+              3
+            ],
+            "details": "Implement helper functions for calculations and map unknown locales to 'unknown'. Ensure numerical values are rounded to appropriate precision.",
+            "status": "done",
+            "testStrategy": "Feed fixture payloads and assert calculated monthlyVisits, visitDuration, and locale match expected outputs."
+          },
+          {
+            "id": 5,
+            "title": "KV Caching & End-to-End Handler",
+            "description": "Integrate 12-hour TTL KV caching (trafficCache) for successful results. On cache hit return stored JSON, otherwise execute validation → API fetch → processing flow, then cache. Handle cache write failures gracefully.",
+            "dependencies": [
+              4
+            ],
+            "details": "Wrap final handler in try/catch to return structured error JSON on failures. Ensure stale-while-revalidate strategy is optional.",
+            "status": "done",
+            "testStrategy": "E2E tests: first call populates cache, second call within TTL returns cached data. Use KV mock to assert set/get interactions and verify complete HTTP responses including status codes."
+          }
+        ]
+      },
+      {
+        "id": 4,
+        "title": "SiteScraperWorker (/api/scrape)",
+        "description": "Stream homepage HTML, strip boilerplate, trim to ≤8k tokens, store KV snapshot.",
+        "details": "• Use HTMLRewriter in Worker streams to remove <nav>, <footer>, scripts, style tags\n• Tokenize (gpt-3.5 rules) and truncate to 8k\n• Persist to KV `siteHtml:<domain>`",
+        "testStrategy": "Vitest: feed sample HTML, assert stripped content & token length ≤8k\nE2E: fetch real site, ensure >50% size reduction",
+        "priority": "high",
+        "dependencies": [
+          1
+        ],
+        "status": "done",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Create /api/scrape endpoint scaffold & analytics integration",
+            "description": "Set up the Cloudflare Worker route “/api/scrape” that accepts a `domain` query parameter, validates it, and pulls existing analytics (monthly visitors, avg session) from the domain-lookup service. Return stub JSON so front-end contract is in place.",
+            "dependencies": [],
+            "details": "• Add a new route matcher in the Worker router for /api/scrape.\n• Parse URLSearchParams → `domain` (reject if missing/invalid; allow punycode & sub-domains).\n• Call existing analytics service (e.g., GET /api/domain-stats?domain=…).\n• Build and return JSON: `{ domain, monthlyVisits, avgSession, cleanedHtml: null, tokenCount: 0 }`.\n• Include CORS headers and proper error handling (4xx for bad input, 5xx for upstream failures).",
+            "status": "done",
+            "testStrategy": "Unit-test parameter validation; mock analytics endpoint to verify data is proxied correctly. Confirm 400 on bad domain, 200 on success with stubbed fields."
+          },
+          {
+            "id": 2,
+            "title": "Stream-fetch homepage HTML efficiently",
+            "description": "Implement streamed HTTP fetch of the target site’s homepage, piping response body without buffering to support large pages and low memory usage.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Build absolute URL: `https://${domain}/` (respect http/https via DNS or attempt https first).\n• Use `fetch(url, { cf: { cacheTtl:0 }, redirect:'follow' })`.\n• Abort after 10 s or >5 redirects.\n• Expose `ReadableStream` of HTML to next pipeline step.\n• Surface non-200 or oversized (>2 MB) responses as errors.",
+            "status": "done",
+            "testStrategy": "Integration test against known domains; measure memory to ensure stream is not fully buffered; simulate timeout/redirection loops."
+          },
+          {
+            "id": 3,
+            "title": "Clean HTML with HTMLRewriter (strip boilerplate & keep main content)",
+            "description": "Pipe the streamed HTML through HTMLRewriter removing <nav>, <footer>, <script>, <style>, ad containers, while preserving headings, paragraphs, images’ alt text, and main/article sections.",
+            "dependencies": [
+              2
+            ],
+            "details": "• Instantiate `new HTMLRewriter()`.\n• `on('nav')`, `on('footer')`, `on('script')`, `on('style')`, `on('[role=\"banner\"], .ads, [data-ad]')` → `element.remove()`.\n• Optionally wrap kept content in a `<div id=\"main\">` for clarity.\n• Collect chunks in a `TransformStream` listener, concatenating to a string.\n• Output: `cleanedHtml` string ready for tokenization.\n• Trim whitespace, collapse multiple newlines.",
+            "status": "done",
+            "testStrategy": "Golden file tests: feed sample HTML → compare cleaned output; ensure unwanted tags absent and headings retained."
+          },
+          {
+            "id": 4,
+            "title": "Tokenize cleaned HTML and enforce ≤8k token limit",
+            "description": "Use GPT-3.5 tokenization rules to count tokens of `cleanedHtml`; if >8 000, truncate intelligently while keeping structural integrity.",
+            "dependencies": [
+              3
+            ],
+            "details": "• Import tiktoken or compatible WASM tokenizer in Worker bundle.\n• Encode `cleanedHtml` → tokens array.\n• If length > 8 000, iteratively remove nodes from the end (split by closing tags) until within limit.\n• Reconstruct valid HTML string and compute final `tokenCount`.\n• Return `{ cleanedHtml, tokenCount }`.",
+            "status": "done",
+            "testStrategy": "Unit test with synthetic long content (>10k tokens) to verify truncation and token count accuracy; ensure HTML remains well-formed."
+          },
+          {
+            "id": 5,
+            "title": "Persist to KV & return full structured response",
+            "description": "Cache the final cleaned HTML in KV with 12-hour TTL, reuse cached version on subsequent calls, and respond with combined analytics + scraping payload.",
+            "dependencies": [
+              1,
+              3,
+              4
+            ],
+            "details": "• KV namespace binding: `SITE_HTML`.\n• Check `SITE_HTML.get('siteHtml:'+domain)` before scraping; if hit, skip subtasks 2-4.\n• On miss, after tokenization (subtask 4), `SITE_HTML.put(key, cleanedHtml, { expirationTtl: 43200 })`.\n• Assemble final JSON: `{ domain, monthlyVisits, avgSession, cleanedHtml, tokenCount }`.\n• Add header `X-Cache-Status: HIT|MISS`.\n• Log to analytics system for monitoring.\n<info added on 2025-06-25T05:27:37.474Z>\n• Adopt cache versioning: prepend `v2:` to all KV keys (e.g., `v2:siteHtml:${domain}`) so new deployments do not clash with prior caches.  \n• Recognize `cacheBuster=1` query param to skip KV read/write; respond with header `X-Cache-Status: BYPASS`.  \n• Append dynamic-scrape metadata to the JSON payload:  \n  – `strategiesUsed` (array of the 6 strategy IDs applied)  \n  – `pagesDiscovered` (integer)  \n  – `dynamicErrors` (optional array of messages, max 240 chars each).  \n• Include `X-Cache-Version: v2` response header for observability and log `cacheVersion`, `pagesDiscovered`, and `strategiesUsed` to the analytics system.\n</info added on 2025-06-25T05:27:37.474Z>\n<info added on 2025-06-25T06:20:38.275Z>\n• Integrate ethical-scraping safeguards for every fetch:\n  – Fetch and parse `robots.txt`; cache under `v2:robotsTxt:${domain}` for 86 400 s. If access is disallowed, short-circuit with 403 JSON `{ error:\"Blocked by robots.txt\" }`, set `X-Cache-Status: ROBOTS_DENY`, log `ethicalBlock:true`.\n  – Send `User-Agent: TalkAIBot/1.0 (+https://talkai.io/scraper)` on all requests.\n  – Enforce domain-level rate limit of 10 req/min via Durable Object `ScrapeLimiter`; exceed ⇒ 429 with `X-RateLimit-Remaining` header.\n  – On repeat visits include `If-None-Match`/`If-Modified-Since`; propagate 304 responses and annotate JSON with `notModified:true`.\n  – Respect `Crawl-delay` when present before subsequent requests.\n\n• Record `ethicalCompliance:true`, `rateLimitApplied`, and `robotsTxtSource` (cache|network) in analytics payload; add response header `X-Ethical-Scrape:true`.\n\n• Future enhancement stub (behind feature flag `ENABLE_UPLOAD_FALLBACK`): accept `.txt` files via multipart/form-data when scraping fails. Uploaded content flows through the same cleaning, tokenization, caching, and response-assembly pipeline to preserve schema parity for the UI.\n</info added on 2025-06-25T06:20:38.275Z>",
+            "status": "done",
+            "testStrategy": "End-to-end test: first call should be MISS, second call HIT; verify TTL expiry; validate entire JSON schema."
+          }
+        ]
+      },
+      {
+        "id": 5,
+        "title": "PromptGenerator Worker (/api/prompt)",
+        "description": "Generate system prompt + 2 example dialogs using gpt-4o-mini and brand keywords.",
+        "details": "• Input: domain\n• Load scraped HTML from KV\n• Build template: “You are the voice of {{brand}}…” + 2 example Q/A\n• POST to OpenAI gpt-4o-mini, temperature 0.7\n• Cache hash of prompt in KV (key promptHash:<domain>)",
+        "testStrategy": "Unit: mock OpenAI, snapshot prompt format\nQuota test: ensure 1 request per domain / hour",
+        "priority": "high",
+        "dependencies": [
+          3,
+          4
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 6,
+        "title": "Pricing Engine Worker (/api/price)",
+        "description": "Return plan tiers based on traffic and voice preset; double-checked on server.",
+        "details": "• Fetch traffic from KV, compute tier: starter, growth, scale using rules table\n• Voice preset multiplier (standard=1, neural=1.3, premium=1.6)\n• Sign pricePayload JWT for Stripe metadata",
+        "testStrategy": "Unit: input combos, assert pricing JSON math\nSecurity: verify signature in Stripe checkout step",
+        "priority": "medium",
+        "dependencies": [
+          3
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 7,
+        "title": "React Onboarding Funnel UI Skeleton",
+        "description": "Implement 6-step funnel with progress bar, WCAG-AA colours, Framer-Motion transitions.",
+        "details": "• Steps: Landing, Lookup, Voice Demo, Pricing, Pay, Snippet\n• Create Routes with React Router, manage state in Zustand store\n• Add caption component for audio (ARIA-live)",
+        "testStrategy": "Storybook visual regression; axe-core audit passes 0 critical issues",
+        "priority": "high",
+        "dependencies": [
+          1
+        ],
+        "status": "in-progress",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Project Setup & Route Skeleton",
+            "description": "Initialize React project with React Router v6, create empty components for each of the six onboarding steps, and configure a global Zustand store to manage current step and shared state.",
+            "dependencies": [],
+            "details": "• Scaffold project with Vite or CRA.\n• Install dependencies: react-router-dom, zustand, framer-motion, styled-components (or equivalent CSS-in-JS), testing libraries.\n• Define route paths: '/', '/lookup', '/voice-demo', '/pricing', '/pay', '/snippet'.\n• Create a layout wrapper to host the progress bar and rendered step component.\n• Add Zustand store slices: currentStep, setStep, userData.",
+            "status": "pending",
+            "testStrategy": "Run `npm start` and navigate through all routes manually; write a Jest test to assert that each path renders the correct placeholder component."
+          },
+          {
+            "id": 2,
+            "title": "Progress Bar Component",
+            "description": "Develop an accessible progress bar that reflects the user’s position in the six-step flow and updates via Zustand state.",
+            "dependencies": [
+              1
+            ],
+            "details": "• WCAG-AA contrasting colors for completed, current, and upcoming steps.\n• Use CSS variables or a theme file for color tokens.\n• Keyboard and screen-reader support: ARIA `role=\"progressbar\"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.\n• Subscribe to `currentStep` from Zustand and update on route change.",
+            "status": "pending",
+            "testStrategy": "Unit tests to verify ARIA attributes and visual state for each step index; Cypress test to confirm bar updates when navigating."
+          },
+          {
+            "id": 3,
+            "title": "Step Pages with Framer-Motion Transitions",
+            "description": "Implement UI for each onboarding step and apply smooth page transitions using Framer Motion while maintaining WCAG-AA color standards.",
+            "dependencies": [
+              1,
+              2
+            ],
+            "details": "• Build responsive, minimal UI for Landing, Lookup, Voice Demo, Pricing, Pay, Snippet.\n• Wrap route elements in `<AnimatePresence>` and define enter/exit variants.\n• Ensure all interactive elements meet 4.5:1 contrast ratio.\n• Provide focus management: move focus to top heading on route change.",
+            "status": "pending",
+            "testStrategy": "Visual regression snapshots per step; jest-dom tests for focus movement; Lighthouse run for color contrast."
+          },
+          {
+            "id": 4,
+            "title": "Accessible Caption (ARIA-live) Component",
+            "description": "Create a reusable component that announces audio or voice demo captions in real time using ARIA-live regions.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Implement `<Caption aria-live=\"polite\">` wrapper.\n• Provide props for caption text and optionally visibility toggle.\n• Ensure captions are exposed to screen readers without causing layout shifts.\n• Integrate into Voice Demo step.",
+            "status": "pending",
+            "testStrategy": "Screen-reader simulation tests with jest-axe to ensure no accessibility violations; unit test that caption text updates trigger announcements."
+          },
+          {
+            "id": 5,
+            "title": "Integration, E2E Testing & Accessibility Audit",
+            "description": "Combine all components, run full end-to-end tests, and fix any performance or accessibility issues.",
+            "dependencies": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "details": "• Use Cypress to simulate completion of entire funnel.\n• Employ lighthouse-ci and axe-core for automated WCAG checks.\n• Optimize bundle with code-splitting and lazy loading of steps.\n• Document deployment instructions and README updates.",
+            "status": "pending",
+            "testStrategy": "Cypress workflow in CI; Lighthouse score ≥ 90 for accessibility; failing tests gate merge."
+          }
+        ]
+      },
+      {
+        "id": 8,
+        "title": "Integrate Lookup Step UI",
+        "description": "Wire DomainDiscovery API to React form with debounced validation and error states.",
+        "details": "• Call /api/lookup on blur; show traffic & locale summary\n• Disable Next button until valid domain",
+        "testStrategy": "React Testing Library: simulate user typing; expect API call, button enable",
+        "priority": "high",
+        "dependencies": [
+          3,
+          7
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 9,
+        "title": "AgentDemoPanel (Voice Demo)",
+        "description": "30-second Vapi Web voice session embedded in step 3 of funnel.",
+        "details": "• `dynamic import('@vapi-ai/web')` then `Vapi.createAssistant({assistantId: DEMO_ID})`\n• Auto-end after 30s or hang-up\n• Show waveform animation & captions",
+        "testStrategy": "Playwright: start demo, MSW returns canned reply, expect waveform visible within 1s",
+        "priority": "high",
+        "dependencies": [
+          2,
+          7
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 10,
+        "title": "/api/demo/:nonce Proxy Worker",
+        "description": "Worker upgrades WebSocket ↔ Vapi demo assistant (runtime=web, TTL 30s).",
+        "details": "• Validate nonce (HMAC) from UI\n• pipe request to wss://api.vapi.ai/ws/assistants/DEMO_ID\n• Rate-limit per IP (KV counter)",
+        "testStrategy": "WebSocket integration test with ws client; ensure close after 30s",
+        "priority": "medium",
+        "dependencies": [
+          1,
+          2
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 11,
+        "title": "Stripe Checkout Worker & Webhook",
+        "description": "Implement checkout session creation and webhook validation passing vapiPlanId.",
+        "details": "• POST /api/stripe/checkout: verify price JWT, create Stripe Checkout session, success_url with siteId\n• Webhook handler: verify sig, on checkout.session.completed trigger provision worker\n• Use durable concurrency via Queue",
+        "testStrategy": "Stripe CLI test mode; expect session URL, webhook 200\nUnit: signature validation",
+        "priority": "high",
+        "dependencies": [
+          6,
+          7
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 12,
+        "title": "/api/vapi/provision Assistant Creation",
+        "description": "Create Vapi assistant after successful payment, store vapiAssistantId in DB.",
+        "details": "• Input: siteId, promptHash, planId\n• Read prompt from KV, POST /assistants to Vapi\n• Save assistantId + apiKey (encrypted) in Supabase sites table",
+        "testStrategy": "Mock Vapi REST, assert DB row persist\nRetry policy exponential backoff",
+        "priority": "high",
+        "dependencies": [
+          11,
+          5
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 13,
+        "title": "Snippet JWT Durable Object & Worker (/api/snippet)",
+        "description": "Generate readonly <script> with JWT signed by AgentConfig DO containing siteId & vapiAssistantId.",
+        "details": "• DO maintains ECDSA keypair per env\n• JWT exp 30d; include rate-limit claims\n• Return snippet HTML with https://cdn.vapi.ai/web.js src",
+        "testStrategy": "Unit: verify JWT signature & payload\nHeadless browser inject snippet, MSW mock Vapi, expect bubble mounts",
+        "priority": "high",
+        "dependencies": [
+          12
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 14,
+        "title": "InstallHelpModal",
+        "description": "Modal with Loom embeds for Wix, Framer, Webflow, Shopify + raw HTML tab.",
+        "details": "• Add React Modal, tabs, responsive grid\n• Loom player script lazy-loaded",
+        "testStrategy": "RTL: open modal, switch tabs, video iframe present",
+        "priority": "low",
+        "dependencies": [
+          7,
+          13
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 15,
+        "title": "AuthGate (Supabase Google SSO & Magic Link)",
+        "description": "Protect dashboard routes with Supabase Auth, implement sign-in dialog.",
+        "details": "• Add `@supabase/auth-helpers-react`\n• Enable Google provider + email OTP\n• Persist session in localStorage",
+        "testStrategy": "Playwright: visit /dashboard, expect redirect to login; after auth stub token, dashboard visible",
+        "priority": "high",
+        "dependencies": [
+          1
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 16,
+        "title": "PortalDashboard – Conversations Tab",
+        "description": "List Vapi calls merged with local transcripts; paginate cursor.",
+        "details": "• GET /calls?assistantId= from Vapi REST\n• Join with conversations table on vapi_call_id\n• Display table with sentiment badge",
+        "testStrategy": "MSW mock Vapi; RTL infinite scroll loads next page; duplicate removal test",
+        "priority": "medium",
+        "dependencies": [
+          15,
+          12
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 17,
+        "title": "ThemeEditor – Voice & Style Updates",
+        "description": "Voice selector loads Vapi voices and PATCHes assistant settings.",
+        "details": "• Fetch GET /voices, populate Select (speed, pitch)\n• On save: PATCH /assistants/{id} with body {voiceId, ttsConfig}\n• Optimistic UI updates",
+        "testStrategy": "Unit: mock API, expect PATCH body matches form\nE2E: change voice, reload page, value persists",
+        "priority": "medium",
+        "dependencies": [
+          12,
+          16
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 18,
+        "title": "Analytics Tab – Call Metrics",
+        "description": "Graph Vapi call minutes/day, STT word count, avg duration via Supabase materialized view.",
+        "details": "• Nightly job populates view `v_call_metrics`\n• Frontend chart.js displays 30-day range",
+        "testStrategy": "Cron job test: generate sample data, view returns aggregates\nRTL: chart receives data, renders bars",
+        "priority": "low",
+        "dependencies": [
+          16
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 19,
+        "title": "Nightly Reconciliation Job",
+        "description": "Compare Vapi usage API to Stripe invoice items; alert on ≥5% variance.",
+        "details": "• Scheduled Worker at 01:00 UTC\n• Pull Vapi usage /assistants/usage, aggregate minutes per customer\n• Fetch Stripe invoices, compare\n• Send Slack alert via webhook",
+        "testStrategy": "Integration test with stubbed APIs producing mismatch; expect alert payload",
+        "priority": "medium",
+        "dependencies": [
+          12,
+          18
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 20,
+        "title": "CI/CD Pipeline Enhancements",
+        "description": "Add pnpm audit ignore, headless snippet test, lighthouse budgets.",
+        "details": "• GitHub Action matrix (node 20, 22)\n• Step: `pnpm audit --audit-level=high --ignore=/vapi/`\n• Headless Chrome loads snippet HTML, asserts bubble element\n• Fail build if perf score <90",
+        "testStrategy": "Push PR, expect all jobs green; break audit ignore to see fail",
+        "priority": "medium",
+        "dependencies": [
+          1
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 21,
+        "title": "CSP & Security Hardening",
+        "description": "Implement CSP version-pinned cdn.vapi.ai script, Semgrep rules, key rotation.",
+        "details": "• Add `script-src 'self' https://cdn.vapi.ai/web-*.js` header\n• Semgrep CI rule for VAPI key patterns\n• Worker rotates Vapi API key quarterly using KV timestamp",
+        "testStrategy": "Security test: inject non-pinned URL, expect CSP block\nSemgrep run shows 0 violations",
+        "priority": "medium",
+        "dependencies": [
+          1
+        ],
+        "status": "pending",
+        "subtasks": []
+      },
+      {
+        "id": 22,
+        "title": "End-to-End Flow Playwright Tests",
+        "description": "Automated happy-path: landing → lookup → demo → pricing → pay (mock) → snippet → sign-in → dashboard.",
+        "details": "• Use MSW & Stripe stub, speed 3x\n• Assert progress bar updates, final dashboard shows assistantId",
+        "testStrategy": "Playwright CI run on every PR; threshold <2 flakey tests per 100",
+        "priority": "high",
+        "dependencies": [
+          9,
+          13,
+          17
+        ],
+        "status": "pending",
+        "subtasks": []
+      }
+    ],
+    "metadata": {
+      "created": "2025-06-25T03:08:28.984Z",
+      "updated": "2025-06-25T06:22:06.463Z",
+      "description": "Tasks for master context"
+    }
+  }
+}
