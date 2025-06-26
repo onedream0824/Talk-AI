@@ -1,69 +1,83 @@
-import { useSessionContext, useSupabaseClient } from '@supabase/auth-helpers-react'
+import { useAuth } from './AuthProvider'
 
 export default function AuthTest() {
-  const { session, isLoading } = useSessionContext()
-  const supabase = useSupabaseClient()
+  const { user, isLoading, signIn, signOut } = useAuth()
 
   const handleGoogleSignIn = async () => {
     try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: 'google',
-        options: {
-          redirectTo: window.location.origin + '/'
-        }
-      })
-      if (error) {
-        console.error('Google sign-in error:', error)
-        alert('Sign-in failed: ' + error.message)
-      }
+      await signIn('google')
     } catch (err) {
-      console.error('Unexpected error:', err)
+      alert('Sign-in failed: ' + (err as Error).message)
     }
   }
 
   const handleSignOut = async () => {
-    const { error } = await supabase.auth.signOut()
-    if (error) {
-      console.error('Sign-out error:', error)
+    try {
+      await signOut()
+    } catch (err) {
+      console.error('Sign-out error:', err)
     }
   }
 
-  if (isLoading) {
-    return <div>Loading...</div>
-  }
 
-  if (session) {
-    return (
-      <div style={{ padding: '20px', border: '1px solid #ccc', margin: '20px' }}>
-        <h3>✅ Authenticated!</h3>
-        <p><strong>Email:</strong> {session.user.email}</p>
-        <p><strong>Provider:</strong> {session.user.app_metadata.provider}</p>
-        <button onClick={handleSignOut} style={{ 
-          padding: '10px 20px', 
-          backgroundColor: '#ff4444', 
-          color: 'white', 
-          border: 'none', 
-          borderRadius: '5px' 
-        }}>
-          Sign Out
-        </button>
-      </div>
-    )
-  }
 
   return (
-    <div style={{ padding: '20px', border: '1px solid #ccc', margin: '20px' }}>
-      <h3>🔐 Authentication Test</h3>
-      <p>Test your Google OAuth setup:</p>
-      <button onClick={handleGoogleSignIn} style={{ 
-        padding: '10px 20px', 
-        backgroundColor: '#4285f4', 
-        color: 'white', 
-        border: 'none', 
-        borderRadius: '5px' 
-      }}>
-        Sign in with Google
-      </button>
+    <div style={{ 
+      margin: '2rem 0', 
+      padding: '1.5rem', 
+      border: '2px solid var(--color-purple-4)', 
+      borderRadius: '8px',
+      backgroundColor: 'var(--color-purple-1)',
+      maxWidth: '600px'
+    }}>
+      <h3 style={{ color: 'var(--color-purple-9)', marginBottom: '1rem' }}>
+        🔐 Authentication Test
+      </h3>
+      
+      {isLoading ? (
+        <p style={{ color: 'var(--color-purple-7)' }}>Loading authentication state...</p>
+      ) : user ? (
+        <div>
+          <div style={{ marginBottom: '1rem' }}>
+            <p style={{ color: 'var(--color-purple-8)', margin: '0.5rem 0' }}>
+              ✅ Signed in as: <strong>{user.email}</strong>
+            </p>
+            {user.user_metadata?.full_name && (
+              <p style={{ color: 'var(--color-purple-7)', margin: '0.5rem 0' }}>
+                Name: {user.user_metadata.full_name}
+              </p>
+            )}
+            <p style={{ color: 'var(--color-purple-6)', margin: '0.5rem 0', fontSize: '0.9rem' }}>
+              Provider: {user.app_metadata?.provider || 'Unknown'}
+            </p>
+            <p style={{ color: 'var(--color-purple-6)', margin: '0.5rem 0', fontSize: '0.8rem' }}>
+              Session persisted in localStorage ✅
+            </p>
+          </div>
+          <button 
+            onClick={handleSignOut}
+            className="btn btn-secondary"
+          >
+            Sign Out
+          </button>
+        </div>
+      ) : (
+        <div>
+          <p style={{ color: 'var(--color-purple-7)', marginBottom: '1rem' }}>
+            Test your Google OAuth setup:
+          </p>
+          <button 
+            onClick={handleGoogleSignIn}
+            className="btn btn-primary"
+            style={{ 
+              backgroundColor: 'var(--color-purple-6)',
+              borderColor: 'var(--color-purple-6)'
+            }}
+          >
+            🔐 Sign in with Google
+          </button>
+        </div>
+      )}
     </div>
   )
 } 

@@ -1,5 +1,4 @@
-import React, { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo } from 'react';
 import { useOnboardingStore } from '../../store/onboardingStore';
 
 interface PricingPlan {
@@ -14,7 +13,7 @@ interface PricingPlan {
 }
 
 export default function PricingStep() {
-  const navigate = useNavigate();
+
   const { nextStep, updateUserData, userData } = useOnboardingStore();
   const [selectedPlan, setSelectedPlan] = useState(userData.selectedPlan || '');
 

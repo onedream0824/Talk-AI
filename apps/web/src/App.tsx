@@ -52,8 +52,6 @@ function AppContent() {
   };
 
   const pageTransition = {
-    type: 'tween' as const,
-    ease: 'easeInOut',
     duration: 0.3
   };
 
