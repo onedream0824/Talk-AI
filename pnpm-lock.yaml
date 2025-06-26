@@ -44,6 +44,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@supabase/auth-helpers-react':
+        specifier: ^0.5.0
+        version: 0.5.0(@supabase/supabase-js@2.50.1(ws@8.18.0))
+      '@supabase/supabase-js':
+        specifier: ^2.50.1
+        version: 2.50.1(ws@8.18.0)
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
@@ -1091,6 +1097,12 @@ packages:
   '@sindresorhus/is@0.14.0':
     resolution: {integrity: sha512-9NET910DNaIPngYnLLPeg+Ogzqsi9uM4mSboU5y6p8S5DzMTVEsJZrawi+BoDNUVBa2DhJqQYUFvMDfgU062LQ==}
     engines: {node: '>=6'}
+
+  '@supabase/auth-helpers-react@0.5.0':
+    resolution: {integrity: sha512-5QSaV2CGuhDhd7RlQCoviVEAYsP7XnrFMReOcBazDvVmqSIyjKcDwhLhWvnrxMOq5qjOaA44MHo7wXqDiF0puQ==}
+    deprecated: This package is now deprecated - please use the @supabase/ssr package instead.
+    peerDependencies:
+      '@supabase/supabase-js': ^2.39.8
 
   '@supabase/auth-js@2.70.0':
     resolution: {integrity: sha512-BaAK/tOAZFJtzF1sE3gJ2FwTjLf4ky3PSvcvLGEgEmO4BSBkwWKu8l67rLLIBZPDnCyV7Owk2uPyKHa0kj5QGg==}
@@ -4385,6 +4397,10 @@ snapshots:
   '@sinclair/typebox@0.27.8': {}
 
   '@sindresorhus/is@0.14.0': {}
+
+  '@supabase/auth-helpers-react@0.5.0(@supabase/supabase-js@2.50.1(ws@8.18.0))':
+    dependencies:
+      '@supabase/supabase-js': 2.50.1(ws@8.18.0)
 
   '@supabase/auth-js@2.70.0':
     dependencies:

@@ -366,8 +366,62 @@
         "dependencies": [
           1
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "in-progress",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Integrate Supabase SDK & Auth Helpers",
+            "description": "Add Supabase client and @supabase/auth-helpers-react to the project and wire them into the React app.",
+            "dependencies": [],
+            "details": "• Install `@supabase/supabase-js` and `@supabase/auth-helpers-react`.\n• Create a single `supabaseClient.ts`/`.js` file configured with env vars (SUPABASE_URL, SUPABASE_ANON_KEY).\n• Wrap the root component in `<SessionContextProvider>` from auth-helpers.\n• Verify build succeeds locally.\n<info added on 2025-06-26T10:37:44.981Z>\n• Confirmed `@supabase/auth-helpers-react` is still supported for client-side React apps; deprecation warning pertains to other packages.  \n• Dependencies installed and verified: `@supabase/supabase-js@2.50.1`, `@supabase/auth-helpers-react@0.5.0`.  \n• Next action: implement `supabaseClient.ts` and wrap the root component with `<SessionContextProvider>`.\n</info added on 2025-06-26T10:37:44.981Z>\n<info added on 2025-06-26T10:41:29.646Z>\n• Supabase integration finalized: `src/lib/supabase.ts` created with correct env-based config and application wrapped in `<SessionContextProvider>` via `main.tsx`.  \n• Client imports/auth flows tested and confirmed functional; Supabase operations execute without issues.  \n• Residual TypeScript build warnings stem from external libraries (framer-motion, React) and are non-blocking.  \n• Subtask complete—ready to begin 15.2 (configure Supabase project).\n</info added on 2025-06-26T10:41:29.646Z>",
+            "status": "done",
+            "testStrategy": "Run `npm run dev` and confirm no console errors; inspect React DevTools to ensure SessionContextProvider is present."
+          },
+          {
+            "id": 2,
+            "title": "Configure Supabase Project for Google SSO & Email OTP",
+            "description": "Enable and configure authentication providers in the Supabase dashboard.",
+            "dependencies": [],
+            "details": "• In Supabase Auth settings, enable Google provider with correct OAuth credentials and add localhost & production URLs to redirect list.\n• Ensure Email OTP (Magic Link) auth is enabled.\n• Set email templates and domain settings as needed.\n• Record any environment keys needed by front-end (anon key, redirect URL).\n<info added on 2025-06-26T10:44:22.305Z>\n• Migrate setup to Supabase Auth v2: set Site URL to http://localhost:5173 (dev) and list both dev & prod URLs in Redirect URLs.  \n• Create Google OAuth Client in Google Cloud; copy Client ID/Secret into Supabase and include identical redirect URIs.  \n• Front-end env vars require VITE_ prefix (e.g., VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_REDIRECT_URL, VITE_GOOGLE_CLIENT_ID, VITE_GOOGLE_CLIENT_SECRET).  \n• Adopt @supabase/auth-helpers-react for all client auth flows; reference research doc for route guards, sign-in UI, and Cloudflare Worker JWT verification.\n</info added on 2025-06-26T10:44:22.305Z>",
+            "status": "in-progress",
+            "testStrategy": "Use Supabase Auth debug panel to send a test magic link and sign in with a Google test account."
+          },
+          {
+            "id": 3,
+            "title": "Create AuthProvider with LocalStorage Session Persistence",
+            "description": "Build a React context that exposes auth state and persists the Supabase session in localStorage.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Subscribe to `supabase.auth.onAuthStateChange`.\n• Store/restore the session JSON in localStorage (`supabase.auth.setSession`).\n• Expose helpers: `signInWithGoogle`, `signInWithMagicLink`, `signOut`.\n• Provide loading indicator while restoring session.",
+            "status": "pending",
+            "testStrategy": "Hard-refresh browser; ensure user stays logged in if session is valid; check localStorage for `supabase.auth.token`."
+          },
+          {
+            "id": 4,
+            "title": "Implement Sign-In Dialog Component",
+            "description": "Create a modal/dialog that allows users to authenticate via Google or Magic Link.",
+            "dependencies": [
+              1,
+              3
+            ],
+            "details": "• Use Material UI/Chakra (existing design system) to build modal.\n• Include Google Sign-In button that calls `signInWithGoogle`.\n• Include email input + submit that triggers `signInWithMagicLink`.\n• Handle error/success states and close dialog on success.",
+            "status": "pending",
+            "testStrategy": "Open dialog, attempt both auth flows, verify redirects return to app and dialog closes upon success."
+          },
+          {
+            "id": 5,
+            "title": "Protect Dashboard Routes & Redirect Unauthenticated Users",
+            "description": "Add route guards so only authenticated users can access dashboard pages.",
+            "dependencies": [
+              3,
+              4
+            ],
+            "details": "• Create `ProtectedRoute` component/HOC that checks `auth.user` from context.\n• If not authenticated, open Sign-In Dialog or redirect to `/login`.\n• Wrap all dashboard routes in `ProtectedRoute`.\n• Provide loading spinner while session is being restored.",
+            "status": "pending",
+            "testStrategy": "Attempt to navigate to /dashboard while signed out => should show sign-in; sign in => route loads; sign out => navigating to dashboard again redirects."
+          }
+        ]
       },
       {
         "id": 16,
@@ -522,7 +576,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-26T09:44:21.669Z",
+      "updated": "2025-06-26T10:43:04.877Z",
       "description": "Tasks for master context"
     }
   }

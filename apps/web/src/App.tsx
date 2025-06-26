@@ -1,9 +1,9 @@
-import React, { useEffect } from 'react';
+import { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOnboardingStore, STEPS, STEP_ROUTES, type OnboardingStep } from './store/onboardingStore';
 import ProgressBar from './components/ProgressBar';
-import Caption from './components/Caption';
+import AuthTest from './components/AuthTest';
 
 // Step components
 import LandingStep from './components/steps/LandingStep';
@@ -52,8 +52,8 @@ function AppContent() {
   };
 
   const pageTransition = {
-    type: 'tween',
-    ease: 'anticipate',
+    type: 'tween' as const,
+    ease: 'easeInOut',
     duration: 0.3
   };
 
@@ -113,6 +113,7 @@ function AppContent() {
                     className="step-container"
                   >
                     <LandingStep />
+                    <AuthTest />
                   </motion.div>
                 }
               />
@@ -227,7 +228,6 @@ function AppContent() {
       )}
 
       {/* Accessibility announcements */}
-      <Caption />
     </div>
   );
 }
