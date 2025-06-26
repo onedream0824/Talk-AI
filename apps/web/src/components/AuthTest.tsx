@@ -54,12 +54,33 @@ export default function AuthTest() {
               Session persisted in localStorage ✅
             </p>
           </div>
-          <button 
-            onClick={handleSignOut}
-            className="btn btn-secondary"
-          >
-            Sign Out
-          </button>
+          <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
+            <a 
+              href="/dashboard"
+              style={{
+                padding: '8px 16px',
+                backgroundColor: 'var(--color-purple-6)',
+                color: 'white',
+                border: 'none',
+                borderRadius: '6px',
+                fontSize: '0.9rem',
+                fontWeight: '500',
+                textDecoration: 'none',
+                cursor: 'pointer',
+                transition: 'all 0.2s ease',
+                display: 'inline-block'
+              }}
+            >
+              Go to Dashboard
+            </a>
+            
+            <button 
+              onClick={handleSignOut}
+              className="btn btn-secondary"
+            >
+              Sign Out
+            </button>
+          </div>
         </div>
       ) : (
         <div>

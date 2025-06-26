@@ -4,6 +4,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useOnboardingStore, STEPS, STEP_ROUTES, type OnboardingStep } from './store/onboardingStore';
 import ProgressBar from './components/ProgressBar';
 import AuthTest from './components/AuthTest';
+import { AuthGate } from './components/AuthGate';
+import { Dashboard } from './components/Dashboard';
 
 // Step components
 import LandingStep from './components/steps/LandingStep';
@@ -188,6 +190,23 @@ function AppContent() {
                   >
                     <SnippetStep />
                   </motion.div>
+                }
+              />
+              <Route
+                path="/dashboard"
+                element={
+                  <AuthGate redirectTo="/">
+                    <motion.div
+                      initial="initial"
+                      animate="in"
+                      exit="out"
+                      variants={pageVariants}
+                      transition={pageTransition}
+                      className="step-container"
+                    >
+                      <Dashboard />
+                    </motion.div>
+                  </AuthGate>
                 }
               />
             </Routes>

@@ -383,7 +383,7 @@
             "description": "Enable and configure authentication providers in the Supabase dashboard.",
             "dependencies": [],
             "details": "• In Supabase Auth settings, enable Google provider with correct OAuth credentials and add localhost & production URLs to redirect list.\n• Ensure Email OTP (Magic Link) auth is enabled.\n• Set email templates and domain settings as needed.\n• Record any environment keys needed by front-end (anon key, redirect URL).\n<info added on 2025-06-26T10:44:22.305Z>\n• Migrate setup to Supabase Auth v2: set Site URL to http://localhost:5173 (dev) and list both dev & prod URLs in Redirect URLs.  \n• Create Google OAuth Client in Google Cloud; copy Client ID/Secret into Supabase and include identical redirect URIs.  \n• Front-end env vars require VITE_ prefix (e.g., VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_SUPABASE_REDIRECT_URL, VITE_GOOGLE_CLIENT_ID, VITE_GOOGLE_CLIENT_SECRET).  \n• Adopt @supabase/auth-helpers-react for all client auth flows; reference research doc for route guards, sign-in UI, and Cloudflare Worker JWT verification.\n</info added on 2025-06-26T10:44:22.305Z>",
-            "status": "in-progress",
+            "status": "done",
             "testStrategy": "Use Supabase Auth debug panel to send a test magic link and sign in with a Google test account."
           },
           {
@@ -393,8 +393,8 @@
             "dependencies": [
               1
             ],
-            "details": "• Subscribe to `supabase.auth.onAuthStateChange`.\n• Store/restore the session JSON in localStorage (`supabase.auth.setSession`).\n• Expose helpers: `signInWithGoogle`, `signInWithMagicLink`, `signOut`.\n• Provide loading indicator while restoring session.",
-            "status": "pending",
+            "details": "• Subscribe to `supabase.auth.onAuthStateChange`.\n• Store/restore the session JSON in localStorage (`supabase.auth.setSession`).\n• Expose helpers: `signInWithGoogle`, `signInWithMagicLink`, `signOut`.\n• Provide loading indicator while restoring session.\n<info added on 2025-06-26T11:24:11.305Z>\nImplemented comprehensive AuthProvider layer and associated utilities:\n\n• Added `AuthProvider.tsx` that wraps Supabase’s `SessionContextProvider`, subscribes to `supabase.auth.onAuthStateChange`, restores/stores session JSON, and injects helpers into context.  \n• Introduced `useAuth()` hook exposing `signIn()`, `signInWithEmail()`, `signOut`, `user`, `loading`, and `error`.  \n• Persisted user metadata in localStorage under `talkai_user`, automatically cleared on sign-out, enabling seamless session restoration after page reloads.  \n• Built `getStoredUser()` utility to safely fetch cached user data.  \n• Implemented loading / error handling states throughout the provider.  \n• Updated `main.tsx` to wrap app with `AuthProvider`; expanded `AuthTest` component to display user name, avatar, email, and auth provider details.  \n• Supports both Google OAuth and email magic-link flows with robust error handling and status indicators.\n</info added on 2025-06-26T11:24:11.305Z>",
+            "status": "done",
             "testStrategy": "Hard-refresh browser; ensure user stays logged in if session is valid; check localStorage for `supabase.auth.token`."
           },
           {
@@ -405,8 +405,8 @@
               1,
               3
             ],
-            "details": "• Use Material UI/Chakra (existing design system) to build modal.\n• Include Google Sign-In button that calls `signInWithGoogle`.\n• Include email input + submit that triggers `signInWithMagicLink`.\n• Handle error/success states and close dialog on success.",
-            "status": "pending",
+            "details": "• Use Material UI/Chakra (existing design system) to build modal.\n• Include Google Sign-In button that calls `signInWithGoogle`.\n• Include email input + submit that triggers `signInWithMagicLink`.\n• Handle error/success states and close dialog on success.\n<info added on 2025-06-26T11:38:56.258Z>\n• Implemented `AuthGate.tsx` route-protection component with auth checks, loading spinner, and customizable fallback UI/redirects  \n• Added `withAuthGate()` HOC for easy wrapping of protected components  \n• Created `Dashboard.tsx` protected page displaying user data and sign-out action  \n• Integrated React Router DOM; `/dashboard` route now wrapped in `AuthGate`  \n• Updated `AuthTest` with “Go to Dashboard” link for manual verification  \n• Authentication flow: visit `/dashboard` → AuthGate evaluates session → shows Dashboard if authenticated, otherwise presents sign-in prompt and redirects to landing page  \n• All build/tests passing; ready for end-to-end auth flow testing\n</info added on 2025-06-26T11:38:56.258Z>",
+            "status": "done",
             "testStrategy": "Open dialog, attempt both auth flows, verify redirects return to app and dialog closes upon success."
           },
           {
@@ -576,7 +576,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-26T10:43:04.877Z",
+      "updated": "2025-06-26T11:39:17.236Z",
       "description": "Tasks for master context"
     }
   }
