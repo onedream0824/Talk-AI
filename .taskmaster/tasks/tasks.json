@@ -198,7 +198,7 @@
         "dependencies": [
           1
         ],
-        "status": "in-progress",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -206,7 +206,7 @@
             "description": "Initialize React project with React Router v6, create empty components for each of the six onboarding steps, and configure a global Zustand store to manage current step and shared state.",
             "dependencies": [],
             "details": "• Scaffold project with Vite or CRA.\n• Install dependencies: react-router-dom, zustand, framer-motion, styled-components (or equivalent CSS-in-JS), testing libraries.\n• Define route paths: '/', '/lookup', '/voice-demo', '/pricing', '/pay', '/snippet'.\n• Create a layout wrapper to host the progress bar and rendered step component.\n• Add Zustand store slices: currentStep, setStep, userData.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Run `npm start` and navigate through all routes manually; write a Jest test to assert that each path renders the correct placeholder component."
           },
           {
@@ -217,7 +217,7 @@
               1
             ],
             "details": "• WCAG-AA contrasting colors for completed, current, and upcoming steps.\n• Use CSS variables or a theme file for color tokens.\n• Keyboard and screen-reader support: ARIA `role=\"progressbar\"` with `aria-valuenow`, `aria-valuemin`, `aria-valuemax`.\n• Subscribe to `currentStep` from Zustand and update on route change.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit tests to verify ARIA attributes and visual state for each step index; Cypress test to confirm bar updates when navigating."
           },
           {
@@ -229,7 +229,7 @@
               2
             ],
             "details": "• Build responsive, minimal UI for Landing, Lookup, Voice Demo, Pricing, Pay, Snippet.\n• Wrap route elements in `<AnimatePresence>` and define enter/exit variants.\n• Ensure all interactive elements meet 4.5:1 contrast ratio.\n• Provide focus management: move focus to top heading on route change.\n<info added on 2025-06-25T11:04:42.255Z>\n• Implement dynamic Pricing page UI that consumes the new cost-based pricing model:\n  – Accept traffic volume input (slider or numeric field) and calculate plan tier, estimated minutes, AI cost, margin multiplier, and final price in real time.  \n  – Render tier cards for Small, Medium, High traffic with conversation limits derived from projections + 30 % safety buffer.  \n  – Add “Cost Breakdown” tooltip/modal explaining $0.18/min base, usage assumptions, multiplier applied, and total cost included.  \n  – Visually label multiplier (2.5×/3×/4×) for full transparency; ensure labels meet contrast guidelines and are announced to screen readers.  \n  – Provide adaptive messaging that clarifies all AI costs are covered and pricing scales with growth.\n</info added on 2025-06-25T11:04:42.255Z>\n<info added on 2025-06-25T11:11:18.675Z>\n• Updated Pricing step UI  \n  – Middle (Medium-traffic) tier is programmatically flagged as “RECOMMENDED FOR YOU”; card receives purple accent border, subtle scale transform, and gradient badge with shadow that resizes without text overflow.  \n  – Removed cost-breakdown line (“Est. min/mo • AI costs • margin”); internal math preserved but hidden for a cleaner, value-focused presentation.  \n  – Prices now surface as daily amounts: pricePerDay = (pricePerMonth / 30). Display copies and aria-labels changed from “/month” to “/day”.  \n  – Polished card styling: balanced spacing, gradient price text, smooth hover elevation, and mobile-first responsive grid.  \n  – “Continue to Payment” primary button added beneath tier cards, maintaining focus order and high-contrast states.\n</info added on 2025-06-25T11:11:18.675Z>",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Visual regression snapshots per step; jest-dom tests for focus movement; Lighthouse run for color contrast."
           },
           {
@@ -240,7 +240,7 @@
               1
             ],
             "details": "• Implement `<Caption aria-live=\"polite\">` wrapper.\n• Provide props for caption text and optionally visibility toggle.\n• Ensure captions are exposed to screen readers without causing layout shifts.\n• Integrate into Voice Demo step.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Screen-reader simulation tests with jest-axe to ensure no accessibility violations; unit test that caption text updates trigger announcements."
           },
           {
@@ -253,8 +253,8 @@
               3,
               4
             ],
-            "details": "• Use Cypress to simulate completion of entire funnel.\n• Employ lighthouse-ci and axe-core for automated WCAG checks.\n• Optimize bundle with code-splitting and lazy loading of steps.\n• Document deployment instructions and README updates.",
-            "status": "pending",
+            "details": "• Use Cypress to simulate completion of entire funnel.\n• Employ lighthouse-ci and axe-core for automated WCAG checks.\n• Optimize bundle with code-splitting and lazy loading of steps.\n• Document deployment instructions and README updates.\n<info added on 2025-06-26T09:43:50.760Z>\n• Accessibility audit completed: Lighthouse score 1.0/1.0, zero WCAG 2.0 AA violations.  \n• Verified ARIA roles/attributes, AA-level color contrast, logical keyboard navigation, semantic headings, proper form labeling, and responsive layout with no horizontal scroll.  \n• Cypress E2E suite confirms app loads on localhost:5173, all six React-Router steps reachable, Zustand state persists, domain-scrape API responds, Framer-Motion transitions animate, purple theme consistent, pricing renders, and domain input validates.  \n• Stack validation: Vite + React + TypeScript build, clsx theming, mobile-first CSS custom-prop design meets WCAG-AA guidelines.\n</info added on 2025-06-26T09:43:50.760Z>",
+            "status": "done",
             "testStrategy": "Cypress workflow in CI; Lighthouse score ≥ 90 for accessibility; failing tests gate merge."
           }
         ]
@@ -522,7 +522,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-25T10:52:54.872Z",
+      "updated": "2025-06-26T09:44:21.669Z",
       "description": "Tasks for master context"
     }
   }

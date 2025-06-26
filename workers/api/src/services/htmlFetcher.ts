@@ -352,7 +352,9 @@ export async function fetchHomepageHtml(
       if (cacheControl) {
         const maxAgeMatch = cacheControl.match(/max-age=(\d+)/);
         if (maxAgeMatch) {
-          ttl = parseInt(maxAgeMatch[1]);
+          const parsedTtl = parseInt(maxAgeMatch[1]);
+          // Ensure TTL is at least 60 seconds (KV requirement)
+          ttl = Math.max(parsedTtl, 60);
         }
       }
       

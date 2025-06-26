@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
 
@@ -7,19 +7,22 @@ const voiceOptions = [
     id: 'sarah',
     name: 'Sarah',
     description: 'Professional, warm, and friendly',
-    preview: 'Hello! I\'m Sarah, and I\'ll be helping your customers learn about your business.'
+    preview: 'Hello! I\'m Sarah, and I\'ll be helping your customers learn about your business.',
+    audioFile: '/audio/voice-samples/sarah-voice.wav'
   },
   {
     id: 'james',
     name: 'James',
     description: 'Confident, authoritative, and clear',
-    preview: 'Hi there! I\'m James, ready to engage with your website visitors professionally.'
+    preview: 'Hi there! I\'m James, ready to engage with your website visitors professionally.',
+    audioFile: '/audio/voice-samples/james-voice.wav'
   },
   {
     id: 'emma',
     name: 'Emma',
     description: 'Energetic, approachable, and engaging',
-    preview: 'Hey! I\'m Emma, and I love helping people discover what makes your business special!'
+    preview: 'Hey! I\'m Emma, and I love helping people discover what makes your business special!',
+    audioFile: '/audio/voice-samples/emma-voice.wav'
   }
 ];
 
@@ -28,18 +31,81 @@ export default function VoiceDemoStep() {
   const { nextStep, updateUserData, userData } = useOnboardingStore();
   const [selectedVoice, setSelectedVoice] = useState(userData.voicePreference || '');
   const [playingVoice, setPlayingVoice] = useState<string | null>(null);
+  const [loadingAudio, setLoadingAudio] = useState<string | null>(null);
+  const audioRefs = useRef<{ [key: string]: HTMLAudioElement }>({});
+
+  // Initialize audio elements
+  useEffect(() => {
+    voiceOptions.forEach((voice) => {
+      if (!audioRefs.current[voice.id]) {
+        const audio = new Audio(voice.audioFile);
+        audio.preload = 'metadata';
+        
+        audio.addEventListener('loadstart', () => {
+          setLoadingAudio(voice.id);
+        });
+        
+        audio.addEventListener('canplaythrough', () => {
+          setLoadingAudio(prev => prev === voice.id ? null : prev);
+        });
+        
+        audio.addEventListener('ended', () => {
+          setPlayingVoice(null);
+        });
+        
+        audio.addEventListener('error', (e) => {
+          console.error(`Error loading audio for ${voice.name}:`, e);
+          setPlayingVoice(null);
+          setLoadingAudio(prev => prev === voice.id ? null : prev);
+        });
+        
+        audioRefs.current[voice.id] = audio;
+      }
+    });
+
+    // Cleanup function
+    return () => {
+      Object.values(audioRefs.current).forEach(audio => {
+        audio.pause();
+        audio.currentTime = 0;
+      });
+    };
+  }, []);
 
   const handleVoiceSelect = (voiceId: string) => {
     setSelectedVoice(voiceId);
     updateUserData({ voicePreference: voiceId });
   };
 
-  const handlePlayPreview = (voiceId: string) => {
-    setPlayingVoice(voiceId);
-    // Simulate audio playback
-    setTimeout(() => {
+  const handlePlayPreview = async (voiceId: string) => {
+    // If this voice is currently playing, stop it
+    if (playingVoice === voiceId) {
+      const audio = audioRefs.current[voiceId];
+      if (audio) {
+        audio.pause();
+        audio.currentTime = 0;
+      }
       setPlayingVoice(null);
-    }, 3000);
+      return;
+    }
+
+    // Stop any currently playing audio
+    Object.values(audioRefs.current).forEach(audio => {
+      audio.pause();
+      audio.currentTime = 0;
+    });
+    
+    const audio = audioRefs.current[voiceId];
+    if (!audio) return;
+
+    try {
+      setPlayingVoice(voiceId);
+      audio.currentTime = 0;
+      await audio.play();
+    } catch (error) {
+      console.error(`Error playing audio for ${voiceId}:`, error);
+      setPlayingVoice(null);
+    }
   };
 
   const handleContinue = () => {
@@ -88,10 +154,10 @@ export default function VoiceDemoStep() {
                 handlePlayPreview(voice.id);
               }}
               className="btn btn-secondary"
-              disabled={playingVoice === voice.id}
-              style={{ minWidth: '100px' }}
+              disabled={loadingAudio === voice.id}
+              style={{ minWidth: '120px' }}
             >
-              {playingVoice === voice.id ? 'Playing...' : '▶ Preview'}
+{loadingAudio === voice.id ? 'Loading...' : playingVoice === voice.id ? '⏹ Stop' : '▶ Preview'}
             </button>
           </div>
         ))}
