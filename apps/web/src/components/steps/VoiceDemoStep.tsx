@@ -155,9 +155,22 @@ export default function VoiceDemoStep() {
               }}
               className="btn btn-secondary"
               disabled={loadingAudio === voice.id}
-              style={{ minWidth: '120px' }}
+              style={{ 
+                minWidth: '120px',
+                whiteSpace: 'nowrap',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '0.5rem'
+              }}
             >
-{loadingAudio === voice.id ? 'Loading...' : playingVoice === voice.id ? '⏹ Stop' : '▶ Preview'}
+              {loadingAudio === voice.id ? (
+                'Loading...'
+              ) : playingVoice === voice.id ? (
+                <>⏹ Stop</>
+              ) : (
+                <>▶ Preview</>
+              )}
             </button>
           </div>
         ))}
