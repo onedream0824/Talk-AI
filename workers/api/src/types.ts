@@ -55,6 +55,45 @@ export interface RateLimitInfo {
   lastRequest: number;
 }
 
+// Generate Agent API Types
+export interface GenerateAgentRequest {
+  siteId: string;
+}
+
+export interface GenerateAgentResponse {
+  schema: VAPIAssistantSchema;
+  contentHash: string;
+  cached: boolean;
+}
+
+export interface VAPIAssistantSchema {
+  name: string;
+  model: string;
+  system_prompt: string;
+  knowledge: string;
+  example_conversations: ConversationFlow[];
+  voice: string;
+}
+
+export interface AssistantAnalysis {
+  businessContext: string;
+  brandVoice: string[];
+  productsServices: string[];
+  faqs: Array<{ q: string; a: string }>;
+  systemPrompt: string;
+  voiceRecommendations: string[];
+  knowledgeBase: string;
+  conversationFlows: ConversationFlow[];
+}
+
+export interface ConversationFlow {
+  scenario: string;
+  steps: Array<{
+    user: string;
+    assistant: string;
+  }>;
+}
+
 // Cloudflare Worker environment bindings
 export interface Env {
   CACHE?: KVNamespace;
@@ -62,4 +101,5 @@ export interface Env {
   STRIPE_KEY?: string;
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_KEY?: string;
+  OPENAI_KEY?: string;
 } 

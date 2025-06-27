@@ -539,12 +539,69 @@
         "description": "Expose /api/generate-agent that turns previously-scraped site HTML into a cached, production-ready VAPI assistant schema using the OpenAI Assistants API.",
         "details": "1. Route & Input\n   • Cloudflare Worker route: POST /api/generate-agent  body { siteId:string }\n   • Optional query ?refresh=true to bust cache.\n\n2. Load & Validate Source Material\n   • KV key siteHtml:<siteId> (created by Task-4). 404 if absent.\n   • Reject if token count < 400 or DOM title missing → 422 \"content_too_sparse\".\n\n3. Deterministic Cache Key\n   • contentHash = sha256(siteHtml).  \n   • KV get vapiSchema:<contentHash>. If hit and no ?refresh, return cached object.\n   • TTL 24 h; size guard ≤ 60 KB.\n\n4. OpenAI Assistants API Call\n   • assistant_instructions.ts contains a fixed system prompt: “You are a JSON generator. Return EXACTLY the schema below…”.\n   • Model: gpt-4o-mini, temperature 0.3.\n   • Tooling: 1 message containing full HTML (chunked to 16 k ctx) pre-pended with `<html_source>` tag so the model can reference it concisely.\n   • Expected JSON fields:\n        {\n          \"businessContext\": \"string\",\n          \"brandVoice\": [\"friendly\", \"professional\"],\n          \"productsServices\": [\"…\"],\n          \"faqs\": [{q, a}],\n          \"systemPrompt\": \"…\",\n          \"voiceRecommendations\": [\"davinci\", \"tracy\"],\n          \"knowledgeBase\": \"…\",\n          \"conversationFlows\": [{scenario, steps:[{user, assistant}]}]\n        }\n\n5. Transform → VAPI Schema\n   • Wrap into {\n        name: `${domain} Assistant`,\n        model: \"gpt-4o-mini\",\n        system_prompt,\n        knowledge: knowledgeBase,\n        example_conversations: conversationFlows,\n        voice: voiceRecommendations[0]\n      }\n   • Persist same JSON to KV vapiSchema:<contentHash> with metadata { siteId }.\n\n6. Response\n   • 200 {schema, contentHash, cached:boolean}\n\n7. Error Handling\n   • OpenAI 5xx → retry w/ exponential backoff 3 times.\n   • Any non-recoverable→ 502 \"openai_error\".\n\n8. Security & Ops\n   • Stream HTML to model in 16 k chunks to stay within 128 k token limit.\n   • Use env.OPENAI_KEY (already set in Task-1).\n   • Log anonymised siteId and contentHash only (no PII).\n",
         "testStrategy": "Unit (Vitest + Miniflare)\n1. Happy Path\n   • Seed KV siteHtml:demo with sample HTML.\n   • Stub fetch to OpenAI returning deterministic JSON.\n   • POST /api/generate-agent → expect 200, schema.system_prompt includes brand name, cached=false.\n   • Second call → returns identical schema, cached=true, OpenAI stub NOT invoked.\n\n2. Sparse Content\n   • siteHtml too short → expect 422 error code.\n\n3. Error Propagation\n   • Stub OpenAI 500 twice then success → ensure retry logic (3 attempts) and eventual 200.\n\n4. Refresh Bypass\n   • Call with ?refresh=true after cache set → OpenAI invoked again, new KV entry written.\n\nIntegration\n• End-to-end with live OpenAI key behind CI flag: generate schema for example.com, assert returned JSON passes JSON Schema validation.\n",
-        "status": "pending",
+        "status": "in-progress",
         "dependencies": [
           4
         ],
         "priority": "high",
-        "subtasks": []
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Input Handling & Source HTML Validation",
+            "description": "Implement logic to parse POST /api/generate-agent payload, pull site HTML from KV, and validate content requirements.",
+            "dependencies": [],
+            "details": "• Parse body { siteId } and ?refresh query.\n• Retrieve KV key siteHtml:<siteId>; return 404 if not found.\n• Compute token count from HTML and verify ≥ 400.\n• Parse DOM for <title>; if missing, return 422 \"content_too_sparse\".\n• Return validated { siteId, siteHtml } to downstream steps.\n<info added on 2025-06-27T04:49:03.248Z>\n• Implemented `contentValidator.ts` and `generateAgent.ts` to handle input validation, HTML retrieval from KV, and content checks (≥400 tokens, non-empty <title>, etc.).\n• Introduced VAPI-ready types in `types.ts` and registered new POST /api/generate-agent route in `index.ts`, including CORS headers for POST.\n• Added `getDomainFromSiteId` helper for consistent cache key generation.\n• `force=true` query flag now bypasses cache and refreshes stored HTML.\n• Comprehensive error mapping (404 not found, 422 content_too_sparse, 400 invalid_input) integrated.\n• All unit (10) and integration tests updated and passing; regex for title extraction now handles whitespace edge cases.\n</info added on 2025-06-27T04:49:03.248Z>",
+            "status": "done",
+            "testStrategy": "Unit tests with mock KV: (a) missing key → 404, (b) sparse HTML → 422, (c) valid HTML passes."
+          },
+          {
+            "id": 2,
+            "title": "Deterministic Caching Layer",
+            "description": "Create SHA-256 content hash and helper functions for KV cache retrieval/storage with TTL & size guard.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Generate contentHash = sha256(siteHtml).\n• Lookup KV vapiSchema:<contentHash>; if found and !refresh, return cached object with cached=true.\n• Enforce 24 h TTL and ≤60 KB size on writes.\n• Expose helper: getOrCreateSchema(contentHash).",
+            "status": "in-progress",
+            "testStrategy": "Unit tests: (a) cache hit returns object, (b) refresh bypass, (c) size >60 KB rejected."
+          },
+          {
+            "id": 3,
+            "title": "OpenAI Assistants API Integration",
+            "description": "Compose model prompt, stream HTML in 16 k chunks, invoke gpt-4o-mini with retries and error mapping.",
+            "dependencies": [
+              2
+            ],
+            "details": "• Build messages: system prompt from assistant_instructions.ts, user message <html_source>….\n• Chunk HTML to 16 k tokens per message.\n• Call OpenAI Assistants API (temp 0.3) with exponential backoff (3 retries) on 5xx.\n• Map unrecoverable errors to 502 \"openai_error\".\n• Return structured JSON per expected fields.",
+            "status": "pending",
+            "testStrategy": "Integration test with mocked OpenAI client: simulate success, 5xx retry, and fatal error."
+          },
+          {
+            "id": 4,
+            "title": "Schema Transformation & Persistence",
+            "description": "Convert OpenAI output into VAPI schema format and store in KV using contentHash key.",
+            "dependencies": [
+              3
+            ],
+            "details": "• Extract fields (businessContext, brandVoice, …).\n• Construct VAPI schema object { name, model, system_prompt, knowledge, example_conversations, voice }.\n• Persist to KV vapiSchema:<contentHash> with metadata { siteId }.\n• Ensure object size ≤60 KB.",
+            "status": "pending",
+            "testStrategy": "Unit test: given mock assistant output ⇒ verify transformed schema matches spec and KV write occurs."
+          },
+          {
+            "id": 5,
+            "title": "API Endpoint Orchestration & Response Handling",
+            "description": "Wire Cloudflare Worker route /api/generate-agent to orchestrate subtasks 1-4, enforce security, logging, and final response format.",
+            "dependencies": [
+              1,
+              2,
+              3,
+              4
+            ],
+            "details": "• Compose Worker handler: sequentially call validation, cache, model, transform.\n• Return 200 { schema, contentHash, cached }.\n• Log anonymised siteId & contentHash only.\n• Use env.OPENAI_KEY and ensure no PII leaks.",
+            "status": "pending",
+            "testStrategy": "End-to-end tests via Miniflare: (a) cache hit flow, (b) fresh generation, (c) error paths produce correct status codes."
+          }
+        ]
       },
       {
         "id": 25,
@@ -576,7 +633,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-27T04:40:15.721Z",
+      "updated": "2025-06-27T04:49:17.936Z",
       "description": "Tasks for master context"
     }
   }

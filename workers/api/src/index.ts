@@ -14,6 +14,7 @@
 import { Env } from './types';
 import { handleDomainLookup } from './handlers/domainLookup';
 import { handleSiteScraper } from './handlers/siteScraper';
+import { handleGenerateAgent } from './handlers/generateAgent';
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -22,7 +23,7 @@ export default {
 		// CORS headers for all responses
 		const corsHeaders = {
 			'Access-Control-Allow-Origin': '*',
-			'Access-Control-Allow-Methods': 'GET, OPTIONS',
+			'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 			'Access-Control-Allow-Headers': 'Content-Type',
 		};
 		
@@ -56,6 +57,17 @@ export default {
 			return response;
 		}
 		
+		if (url.pathname === '/api/generate-agent' && request.method === 'POST') {
+			const response = await handleGenerateAgent(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
 		// Health check endpoint
 		if (url.pathname === '/health' && request.method === 'GET') {
 			return new Response(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }), {
@@ -69,7 +81,7 @@ export default {
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /api/lookup?domain=example.com, GET /health'
+			message: 'Available endpoints: GET /api/lookup?domain=example.com, GET /api/scrape?domain=example.com, POST /api/generate-agent, GET /health'
 		}), {
 			status: 404,
 			headers: {
