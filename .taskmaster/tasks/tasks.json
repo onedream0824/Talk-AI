@@ -366,7 +366,7 @@
         "dependencies": [
           1
         ],
-        "status": "in-progress",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -418,7 +418,7 @@
               4
             ],
             "details": "• Create `ProtectedRoute` component/HOC that checks `auth.user` from context.\n• If not authenticated, open Sign-In Dialog or redirect to `/login`.\n• Wrap all dashboard routes in `ProtectedRoute`.\n• Provide loading spinner while session is being restored.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Attempt to navigate to /dashboard while signed out => should show sign-in; sign in => route loads; sign out => navigating to dashboard again redirects."
           }
         ]
@@ -576,7 +576,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-26T11:39:17.236Z",
+      "updated": "2025-06-27T04:40:15.721Z",
       "description": "Tasks for master context"
     }
   }
