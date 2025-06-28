@@ -22,8 +22,62 @@
         "dependencies": [
           1
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Add @vapi-ai/web dependency",
+            "description": "Install the Vapi Web SDK into the monorepo and verify the build recognizes the new package.",
+            "dependencies": [],
+            "details": "Run `pnpm add @vapi-ai/web` in the root; update any workspace package.json if necessary; commit updated lockfile.",
+            "status": "done",
+            "testStrategy": "Run `pnpm install && pnpm build` to ensure no type or bundler errors."
+          },
+          {
+            "id": 2,
+            "title": "Dynamic import in AgentDemoPanel",
+            "description": "Refactor AgentDemoPanel to load @vapi-ai/web via `import('@vapi-ai/web')` and enable code-splitting.",
+            "dependencies": [
+              1
+            ],
+            "details": "Wrap the dynamic import in a React lazy/Suspense or equivalent; provide loading and error UI states; remove prior static import if present.",
+            "status": "done",
+            "testStrategy": "Use bundle analyzer to confirm the SDK is split out; navigate to AgentDemoPanel and verify runtime loads SDK."
+          },
+          {
+            "id": 3,
+            "title": "Introduce global __VAPI_OFFLINE__ flag",
+            "description": "Create a compile-time/runtime flag to toggle between live SDK calls and mock mode.",
+            "dependencies": [
+              2
+            ],
+            "details": "Expose flag via Vite/Next public env variable and window global; ensure AgentDemoPanel checks the flag before invoking the real SDK.",
+            "status": "done",
+            "testStrategy": "Run app with flag true/false and verify conditional paths using console logs or devtools."
+          },
+          {
+            "id": 4,
+            "title": "Configure MSW mock handlers",
+            "description": "Set up Mock Service Worker to intercept wss://api.vapi.ai/* WebSocket and REST endpoints, returning a delayed assistant echo.",
+            "dependencies": [
+              3
+            ],
+            "details": "Create handlers that wait 1 s then send ASSISTANT JSON mirrors; ensure they activate only when __VAPI_OFFLINE__ is true; include WebSocket polyfill if required.\n<info added on 2025-06-27T05:45:41.777Z>\nMSW is unnecessary for this step—rely on the existing AgentDemoPanel mock client instead. Wire the handlers to that mock client so that, when __VAPI_OFFLINE__ is true, the following behavior is provided:\n\n• start(): initiates a mock call, logs “mock call started”, sets isCallActive = true, waits 1 s, then triggers the first ASSISTANT JSON mirror.  \n• stop(): terminates the mock call, logs “mock call stopped”, sets isCallActive = false.  \n• Maintain proper isCallActive state throughout, preventing duplicate starts/stops.  \n• All mock interactions must occur after the 1-second simulated connection delay.  \n\nRemove any MSW setup or references from code and docs; the mock client fully covers offline simulation.\n</info added on 2025-06-27T05:45:41.777Z>",
+            "status": "done",
+            "testStrategy": "Start dev server offline, trigger panel, observe that network calls are caught by MSW and correct mock payloads arrive."
+          },
+          {
+            "id": 5,
+            "title": "Integration tests & docs for offline mode",
+            "description": "Write tests and documentation validating the offline scaffold and instructing developers how to activate it.",
+            "dependencies": [
+              4
+            ],
+            "details": "Create Cypress/Playwright workflow that runs with __VAPI_OFFLINE__=true; update README with setup steps and troubleshooting.",
+            "status": "done",
+            "testStrategy": "CI pipeline passes integration test; manual review of docs for clarity."
+          }
+        ]
       },
       {
         "id": 3,
@@ -172,7 +226,7 @@
           3,
           4
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -270,7 +324,7 @@
           3,
           7
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -284,7 +338,7 @@
           2,
           7
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -525,7 +579,7 @@
         "description": "Provision a temporary VAPI assistant from scraped site content and wire it into VoiceDemoStep for a 20-second, click-to-start preview that works across browsers (incl. Safari).",
         "details": "1. Dependency install\n   • Add \"@vapi-ai/web\" to apps/web and verify it is included in Vite optimizeDeps.\n\n2. Cloudflare Worker route  /api/vapi/ephemeral\n   • Input: { siteId:string }\n   • Read HTML snapshot from KV `siteHtml:<siteId>` (populated by Task-4).\n   • Construct prompt: \"You are the voice of <domain>. Use the following website content to answer questions...\" + stripped HTML (max 8k tokens).\n   • POST https://api.vapi.ai/assistants with:\n        {\n          \"name\": \"Ephemeral-<siteId>-<ts>\",\n          \"voice\": \"alloy\",\n          \"delete_after_seconds\": 120,            // auto-purge so we never hit account limits\n          \"prompt\": <prompt>,\n          \"model\": \"gpt-3.5-turbo\"\n        }\n   • Return { assistantId, apiKey: VAPI_PROD_KEY } to caller.\n   • Store assistantId in KV `tmpAssistant:<siteId>` with TTL 2h so repeated demos within a session reuse the same assistant and avoid rate limits.\n   • Guard with HMAC'd JWT (siteId, exp=5 min) generated by frontend to prevent arbitrary creation.\n   • Global rate-limit: 10 req / IP / hr via Durable Object counter.\n\n3. React hook: useEphemeralVapiAssistant(siteId)\n   • On first call invoke /api/vapi/ephemeral, cache promise in React Query (ttl 2h).\n   • Return {assistantId, startCall()}.  startCall() does the following:\n        – import('@vapi-ai/web')\n        – const vapi = new Vapi({apiKey: VAPI_PROD_KEY});\n        – const call = await vapi.start({assistantId});\n        – const timer = setTimeout(() => call.hangUp(), 20_000);\n        – call.on('end', () => clearTimeout(timer));\n   • Expose status flags (loading, error, talking) so VoiceDemoStep can render spinner, captions, retry button.\n\n4. VoiceDemoStep integration (Task-9 component)\n   • Replace hard-coded DEMO_ID with hook.\n   • Ensure startCall is invoked only inside the user-initiated onClick handler to satisfy Safari getUserMedia requirement.\n   • Fallback banner for browsers without microphone permissions.\n\n5. Error handling\n   • Catch VAPI 429 / 5xx, show toast \"Demo busy, try again in a minute\".\n   • If assistant provisioning fails, still resolve promise so UI can enable retry.\n\n6. Cleanup\n   • On component unmount or route change invoke call.hangUp() if active.\n\nSecurity/Cost\n   • All calls use single env var VAPI_PROD_KEY; no secret exposed to client other than via Vapi SDK requirement.\n   • delete_after_seconds guarantees cost ceiling.\n\nAccessibility\n   • Re-use caption component from Task-7 with ARIA-live updates for call transcript.",
         "testStrategy": "Unit – Vitest\n1. Mock fetch to /api/vapi/ephemeral, assert correct body, headers, and that TTL key is set in KV.\n2. Mock @vapi-ai/web: verify start() called with returned assistantId and hangUp() auto-fires after 20 000 ms.\n\nWorker Tests\n• Use Miniflare to hit /api/vapi/ephemeral with a stubbed KV entry; validate 200 response and assistantId persistence.\n• Inject VAPI REST mock returning 201; assert proper prompt length (≤8k tokens) and delete_after_seconds field.\n\nIntegration – Playwright\n1. Visit funnel step, click \"Try voice demo\".\n2. Stub VAPI Web SDK media streams; expect waveform within 1 s.\n3. Wait 21 s; expect UI state === \"Demo ended\" and microphone closed.\n4. Safari WebKit run (CI): verify no autoplay warning (uses click gesture).\n5. Network failure: MSW returns 500 → toast appears, retry works after stub switched to 201.\n\nPerformance/Security\n• Lighthouse: ensure additional script does not drop perf score <90.\n• Semgrep rule from Task-21: confirm no VAPI key literal in bundle.",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           4,
           9
@@ -539,7 +593,7 @@
         "description": "Expose /api/generate-agent that turns previously-scraped site HTML into a cached, production-ready VAPI assistant schema using the OpenAI Assistants API.",
         "details": "1. Route & Input\n   • Cloudflare Worker route: POST /api/generate-agent  body { siteId:string }\n   • Optional query ?refresh=true to bust cache.\n\n2. Load & Validate Source Material\n   • KV key siteHtml:<siteId> (created by Task-4). 404 if absent.\n   • Reject if token count < 400 or DOM title missing → 422 \"content_too_sparse\".\n\n3. Deterministic Cache Key\n   • contentHash = sha256(siteHtml).  \n   • KV get vapiSchema:<contentHash>. If hit and no ?refresh, return cached object.\n   • TTL 24 h; size guard ≤ 60 KB.\n\n4. OpenAI Assistants API Call\n   • assistant_instructions.ts contains a fixed system prompt: “You are a JSON generator. Return EXACTLY the schema below…”.\n   • Model: gpt-4o-mini, temperature 0.3.\n   • Tooling: 1 message containing full HTML (chunked to 16 k ctx) pre-pended with `<html_source>` tag so the model can reference it concisely.\n   • Expected JSON fields:\n        {\n          \"businessContext\": \"string\",\n          \"brandVoice\": [\"friendly\", \"professional\"],\n          \"productsServices\": [\"…\"],\n          \"faqs\": [{q, a}],\n          \"systemPrompt\": \"…\",\n          \"voiceRecommendations\": [\"davinci\", \"tracy\"],\n          \"knowledgeBase\": \"…\",\n          \"conversationFlows\": [{scenario, steps:[{user, assistant}]}]\n        }\n\n5. Transform → VAPI Schema\n   • Wrap into {\n        name: `${domain} Assistant`,\n        model: \"gpt-4o-mini\",\n        system_prompt,\n        knowledge: knowledgeBase,\n        example_conversations: conversationFlows,\n        voice: voiceRecommendations[0]\n      }\n   • Persist same JSON to KV vapiSchema:<contentHash> with metadata { siteId }.\n\n6. Response\n   • 200 {schema, contentHash, cached:boolean}\n\n7. Error Handling\n   • OpenAI 5xx → retry w/ exponential backoff 3 times.\n   • Any non-recoverable→ 502 \"openai_error\".\n\n8. Security & Ops\n   • Stream HTML to model in 16 k chunks to stay within 128 k token limit.\n   • Use env.OPENAI_KEY (already set in Task-1).\n   • Log anonymised siteId and contentHash only (no PII).\n",
         "testStrategy": "Unit (Vitest + Miniflare)\n1. Happy Path\n   • Seed KV siteHtml:demo with sample HTML.\n   • Stub fetch to OpenAI returning deterministic JSON.\n   • POST /api/generate-agent → expect 200, schema.system_prompt includes brand name, cached=false.\n   • Second call → returns identical schema, cached=true, OpenAI stub NOT invoked.\n\n2. Sparse Content\n   • siteHtml too short → expect 422 error code.\n\n3. Error Propagation\n   • Stub OpenAI 500 twice then success → ensure retry logic (3 attempts) and eventual 200.\n\n4. Refresh Bypass\n   • Call with ?refresh=true after cache set → OpenAI invoked again, new KV entry written.\n\nIntegration\n• End-to-end with live OpenAI key behind CI flag: generate schema for example.com, assert returned JSON passes JSON Schema validation.\n",
-        "status": "in-progress",
+        "status": "done",
         "dependencies": [
           4
         ],
@@ -562,7 +616,7 @@
               1
             ],
             "details": "• Generate contentHash = sha256(siteHtml).\n• Lookup KV vapiSchema:<contentHash>; if found and !refresh, return cached object with cached=true.\n• Enforce 24 h TTL and ≤60 KB size on writes.\n• Expose helper: getOrCreateSchema(contentHash).",
-            "status": "in-progress",
+            "status": "done",
             "testStrategy": "Unit tests: (a) cache hit returns object, (b) refresh bypass, (c) size >60 KB rejected."
           },
           {
@@ -572,8 +626,8 @@
             "dependencies": [
               2
             ],
-            "details": "• Build messages: system prompt from assistant_instructions.ts, user message <html_source>….\n• Chunk HTML to 16 k tokens per message.\n• Call OpenAI Assistants API (temp 0.3) with exponential backoff (3 retries) on 5xx.\n• Map unrecoverable errors to 502 \"openai_error\".\n• Return structured JSON per expected fields.",
-            "status": "pending",
+            "details": "• Build messages: system prompt from assistant_instructions.ts, user message <html_source>….\n• Chunk HTML to 16 k tokens per message.\n• Call OpenAI Assistants API (temp 0.3) with exponential backoff (3 retries) on 5xx.\n• Map unrecoverable errors to 502 \"openai_error\".\n• Return structured JSON per expected fields.\n<info added on 2025-06-27T05:06:00.003Z>\nImplementation complete. Key additions:\n• assistantInstructions.ts provides the full system prompt used to analyse website content and guide VAPI schema generation.  \n• openaiService.ts integrates GPT-4 with automatic 16 K-token chunking, exponential back-off (3 attempts) on 5xx, JSON validation, schema verification and 502 mapping on unrecoverable errors.  \n• generateAgent.ts now invokes openaiService and pipes deterministic-cache results into VAPI schema output.  \n• OPENAI_API_KEY added to env typings and runtime checks.  \n• Test suite expanded to 11 targeted cases; all 27 project tests pass, confirming chunking, retry logic, error mapping, caching behaviour and valid schema generation.\n</info added on 2025-06-27T05:06:00.003Z>\n<info added on 2025-06-27T05:18:53.305Z>\nProduction-readiness confirmed after end-to-end live testing:\n\n• Endpoint https://api.jonas-470.workers.dev/api/generate-agent successfully generates complete VAPI schemas from real websites (e.g., talkai.au) with correct business name, greeting, system message, voice/model/transcriber settings.  \n• Deterministic SHA-256 cache delivers ~1.8 s responses vs ~11 s fresh generation; `forceRegeneration=true` correctly bypasses cache.  \n• Content validation (≥400 tokens) enforced, exponential back-off (3×) on 5xx verified, all unrecoverable errors mapped to 502.  \n• Entire test suite now 27/27 green; manual smoke tests on Cloudflare Workers environment pass.  \n• Subtask meets all functional, performance, and reliability requirements—marking as complete.\n</info added on 2025-06-27T05:18:53.305Z>",
+            "status": "done",
             "testStrategy": "Integration test with mocked OpenAI client: simulate success, 5xx retry, and fatal error."
           },
           {
@@ -584,7 +638,7 @@
               3
             ],
             "details": "• Extract fields (businessContext, brandVoice, …).\n• Construct VAPI schema object { name, model, system_prompt, knowledge, example_conversations, voice }.\n• Persist to KV vapiSchema:<contentHash> with metadata { siteId }.\n• Ensure object size ≤60 KB.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "Unit test: given mock assistant output ⇒ verify transformed schema matches spec and KV write occurs."
           },
           {
@@ -598,7 +652,7 @@
               4
             ],
             "details": "• Compose Worker handler: sequentially call validation, cache, model, transform.\n• Return 200 { schema, contentHash, cached }.\n• Log anonymised siteId & contentHash only.\n• Use env.OPENAI_KEY and ensure no PII leaks.",
-            "status": "pending",
+            "status": "done",
             "testStrategy": "End-to-end tests via Miniflare: (a) cache hit flow, (b) fresh generation, (c) error paths produce correct status codes."
           }
         ]
@@ -609,7 +663,7 @@
         "description": "Expose a /api/create-agent endpoint and accompanying dashboard UI to create, update, monitor, and bill persistent customer-specific VAPI assistants that run under our single VAPI account.",
         "details": "Back-End (Cloudflare Worker)\n1. Route: POST /api/create-agent  body { siteId:string, regenerate?:boolean }\n   • Require Supabase JWT (Task-15) and apply 5 req/min IP + user rate-limit.\n2. Load site row → { domain, vapiAssistantId, lastSchemaHash }.\n3. Fetch latest schema by internally calling /api/generate-agent (Task-24).\n4. Branch by existence of vapiAssistantId:\n   a. CREATE flow – on first run or regenerate=true & !vapiAssistantId.\n      • POST https://api.vapi.ai/assistants  { name, greeting, instructions, tools } using VAPI_PROD_KEY.\n      • Capture assistantId in variable newId.\n   b. UPDATE flow – if hash diff && regenerate=false.\n      • PATCH /assistants/{id} with changed fields.\n5. Persist/Upsert in Supabase table assistants:\n   ({ siteId, assistantId, schemaHash, status='active', createdAt, updatedAt }).\n6. Emit KV log “assistantEvent:<assistantId>:<timestamp>” { event, siteId, userId } for audit.\n7. Queue message to BILLING_DO “usage-track” with assistantId → nightly cron fetches VAPI /usage and writes to billing table.\n8. Rollback logic: if DB write fails after VAPI create, immediately DELETE /assistants/{id}; if VAPI call fails after DB write, mark status='error' and surface via dashboard.\n9. Structured JSON logging (logfmt) for Datadog: { route, userId, assistantId, latencyMs, vapiCostUsd }.\n\nFront-End (React dashboard – /dashboard/agents)\n• AgentListTable: fetch supabase RPC get_agents(userId) → shows status, minutes, calls, lastUpdated.\n• AgentDetailDrawer: editable name, greeting, default_prompt; \"Regenerate from website\" button triggers POST /api/create-agent?regenerate=true.\n• Charts: embed Recharts for daily minutes/calls using /api/agent-usage?assistantId=…\n• All pages behind <AuthGate> from Task-15.\n\nDatabase\nassistants (pk id, siteId fk, assistantId text, schemaHash text, status enum, createdAt, updatedAt, monthlySecondsUsed INT).\nagent_usage (assistantId fk, date, seconds INT, calls INT, costUsd NUMERIC(10,2)).\n\nMonitoring\n• Add /api/metrics → Prometheus-style counters: agent_creates_total, agent_updates_total, agent_errors_total, vapi_cost_usd_total.\n• Semgrep rule (Task-21) ensures VAPI_PROD_KEY never logged.\n\nSecurity\n• Workers.KV namespace KEYS encrypted; assistantId stored as opaque string.\n• Verify user owns siteId before any create/update.\n\nError Codes\n400 missing_site, 401 unauthorized, 404 site_not_found, 409 already_up_to_date, 500 vapi_error.\n\nRollout\n• Behind feature flag AGENT_MGMT=true until smoke tests pass.\n",
         "testStrategy": "Unit (Vitest + Miniflare)\n1. Successful create path – seed Supabase site row w/ null assistantId; stub VAPI create; POST /api/create-agent → expect 200, response.assistantId, DB row inserted, KV log exists.\n2. Update path – seed existing assistantId + old schemaHash; mock schema diff; stub VAPI PATCH; expect 200, DB.updatedAt > previous.\n3. No-diff path – same schema hash; expect 409.\n4. VAPI failure – stub 502; expect 500 and no DB mutation.\n5. Rollback – force DB failure (throw) after VAPI create; verify DELETE /assistants issued.\n\nIntegration\n• Playwright (extends Task-22) logged-in user visits /dashboard/agents → clicks “Create Agent”, completes flow, sees status=active in table within 4s.\n• Playwright regenerate: modify site HTML, click “Regenerate”, expect PATCH not POST.\n\nLoad/Smoke\n• k6 script: 20 VUs, 60s ramp – p95 latency <300 ms, error rate <1%.\n\nBilling\n• Stub nightly cron – push sample usage; assert agent_usage table row and billing cost computed.\n",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           24,
           15
@@ -628,12 +682,70 @@
           1
         ],
         "priority": "high",
-        "subtasks": []
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Core Widget Bootstrapping & Configuration",
+            "description": "Detect script/iframe tags, parse configuration sources, and mount isolated Shadow DOM root.",
+            "dependencies": [],
+            "details": "• Implement DOMContentLoaded listener in widget.ts.\n• Search for <script src> or <iframe data-widget> and resolve agentId from data attributes, querystring, or window.WIDGET_CONFIG.\n• Merge optional JSON-encoded data attributes (color, position, logoUrl, locale) into a single config object and expose via window.VAPI_WIDGET.\n• Inject <div id=\"vapi-widget-root\"> inside Shadow DOM to guarantee style isolation.\n• Export typed public API for later subtasks.",
+            "status": "pending",
+            "testStrategy": "Unit-test parser with JSDOM fixtures; integration test in headless Chrome ensuring root element is injected and config object matches expected values."
+          },
+          {
+            "id": 2,
+            "title": "UI Rendering, Voice Activation & Responsive Theming",
+            "description": "Render floating chat bubble, open drawer on click or voice keyword, and apply theming responsive styles.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Inside Shadow DOM, create bubble button component and drawer panel.\n• Hook Web Speech API for hotword detection; fallback to click.\n• Expose CSS custom properties (--widget-primary, --widget-radius, etc.) and read overrides from config.\n• Add mobile media queries to transform drawer into full-screen modal; ensure keyboard/ARIA accessibility.",
+            "status": "pending",
+            "testStrategy": "Storybook visual regression (Percy), Cypress e2e across viewport sizes, mocked speech recognition events to validate drawer opening."
+          },
+          {
+            "id": 3,
+            "title": "VAPI SDK Integration & Secure Communications",
+            "description": "Establish voice call sessions via VAPI Web SDK and harden widget security (CSP, sandbox, SRI, postMessage bridge).",
+            "dependencies": [
+              1,
+              2
+            ],
+            "details": "• Dynamically import('https://cdn.vapi.ai/web-x.y.z.js') with integrity hash pinning.\n• Call VAPI.createSession({agentId}) and forward UI events.\n• For iframe variant, build postMessage bridge to relay VAPI events and allow microphone permission within sandbox=\"allow-scripts allow-same-origin allow-popups allow-microphone\".\n• Ensure all fetch requests target https://api.vapi.ai with mode:\"cors\", credentials:\"omit\".",
+            "status": "pending",
+            "testStrategy": "Mock VAPI SDK in jest to assert createSession is invoked; security audits using Lighthouse & CSP evaluator; manual test in isolated iframe confirming microphone access and message relay."
+          },
+          {
+            "id": 4,
+            "title": "Platform Integration Layers (WordPress, Framer, Webflow, No-Code)",
+            "description": "Create ecosystem-specific wrappers that embed the core widget with customizable settings interfaces.",
+            "dependencies": [
+              1,
+              2,
+              3
+            ],
+            "details": "• WordPress: complete PHP plugin scaffold, Settings API page for agentId/colour/position, wp_enqueue_scripts injection.\n• Framer/Webflow: generate .tsx component and HTML snippet with defer script include and props mapping.\n• Iframe/no-code: produce copy-paste embed code in README.\n• Consolidate generator script to output README fragments per platform.",
+            "status": "pending",
+            "testStrategy": "Local WP instance functional test; Framer & Webflow sandbox projects loading component; automated snapshot of generated README snippets."
+          },
+          {
+            "id": 5,
+            "title": "Analytics, Build Pipeline & CDN Deployment",
+            "description": "Track usage metrics, publish assets to Cloudflare Pages, and automate versioned delivery documentation.",
+            "dependencies": [
+              3,
+              4
+            ],
+            "details": "• Instrument widget events (session_started, min_spoken, user_feedback) and POST to /api/widget-analytics with siteId & anon UUID in localStorage.\n• Add /api/widget-analytics Cloudflare Worker stub.\n• Configure Vite library build, wrangler pages publish packages/widget/dist/** to /widget/x.y.z/ plus /widget/latest redirect.\n• Include semver pinning & SRI hash generation (requires Task-21 linking).\n• CI: run tests, bundle, publish, and regenerate documentation.",
+            "status": "pending",
+            "testStrategy": "Unit tests for analytics payload; integration test in preview environment asserting CDN path & redirects; CI pipeline run in GitHub Actions validating built asset hashes."
+          }
+        ]
       }
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-27T04:49:17.936Z",
+      "updated": "2025-06-28T09:46:08.859Z",
       "description": "Tasks for master context"
     }
   }

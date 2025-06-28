@@ -1,7 +1,14 @@
+import { useState } from 'react';
 import { useAuth } from './AuthProvider';
+import { AgentDashboard } from './AgentDashboard';
 
 export function Dashboard() {
   const { user, signOut } = useAuth();
+  const [currentView, setCurrentView] = useState<'overview' | 'agents'>('overview');
+
+  if (currentView === 'agents') {
+    return <AgentDashboard />;
+  }
 
   return (
     <div style={{
@@ -108,50 +115,83 @@ export function Dashboard() {
         </div>
       </div>
 
-      {/* Coming Soon Section */}
+      {/* Navigation */}
+      <div style={{
+        display: 'flex',
+        gap: '1rem',
+        marginBottom: '2rem'
+      }}>
+        <button
+          onClick={() => setCurrentView('overview')}
+          style={{
+            padding: '8px 16px',
+            backgroundColor: currentView === 'overview' ? 'var(--color-purple-6)' : 'transparent',
+            color: currentView === 'overview' ? 'white' : 'var(--color-purple-6)',
+            border: '1px solid var(--color-purple-3)',
+            borderRadius: '6px',
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          Overview
+        </button>
+        <button
+          onClick={() => setCurrentView('agents')}
+          style={{
+            padding: '8px 16px',
+            backgroundColor: currentView === 'agents' ? 'var(--color-purple-6)' : 'transparent',
+            color: currentView === 'agents' ? 'white' : 'var(--color-purple-6)',
+            border: '1px solid var(--color-purple-3)',
+            borderRadius: '6px',
+            fontSize: '0.9rem',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease'
+          }}
+        >
+          Voice Agents
+        </button>
+      </div>
+
+      {/* Voice Assistant Management */}
       <div style={{
         background: 'var(--color-purple-1)',
         borderRadius: '12px',
         border: '1px solid var(--color-purple-3)',
         padding: '2rem',
-        textAlign: 'center'
+        marginBottom: '2rem'
       }}>
-        <div style={{ 
-          fontSize: '2.5rem',
-          marginBottom: '1rem'
-        }}>
-          🚀
-        </div>
-        
         <h3 style={{ 
           color: 'var(--color-purple-9)',
           margin: '0 0 1rem 0',
-          fontSize: '1.3rem'
+          fontSize: '1.2rem'
         }}>
-          AI Voice Assistant Builder
+          Voice Assistants
         </h3>
-        
-        <p style={{ 
-          color: 'var(--color-purple-7)',
-          lineHeight: '1.6',
-          maxWidth: '500px',
-          margin: '0 auto 1.5rem auto'
-        }}>
-          Create and deploy intelligent voice assistants for your website using VAPI. 
-          Configure custom voices, personalities, and integrations to enhance your user experience.
+        <p style={{ color: 'var(--color-purple-7)', marginBottom: '1rem' }}>
+          Create and manage AI voice assistants for your websites.
         </p>
-        
-        <div style={{
-          display: 'inline-block',
-          padding: '8px 16px',
-          backgroundColor: 'var(--color-purple-2)',
-          color: 'var(--color-purple-7)',
-          borderRadius: '20px',
-          fontSize: '0.9rem',
-          fontWeight: '500'
-        }}>
-          Coming Soon
-        </div>
+        <button
+          onClick={() => setCurrentView('agents')}
+          style={{
+            padding: '12px 24px',
+            backgroundColor: 'var(--color-purple-6)',
+            color: 'white',
+            border: 'none',
+            borderRadius: '6px',
+            fontSize: '1rem',
+            cursor: 'pointer',
+            transition: 'all 0.2s ease'
+          }}
+          onMouseOver={(e) => {
+            e.currentTarget.style.backgroundColor = 'var(--color-purple-7)';
+          }}
+          onMouseOut={(e) => {
+            e.currentTarget.style.backgroundColor = 'var(--color-purple-6)';
+          }}
+        >
+          Manage Voice Agents
+        </button>
       </div>
     </div>
   );

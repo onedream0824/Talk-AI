@@ -102,4 +102,5 @@ export interface Env {
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_KEY?: string;
   OPENAI_KEY?: string;
+  OPENAI_API_KEY?: string;
 } 

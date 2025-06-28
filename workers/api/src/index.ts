@@ -15,6 +15,7 @@ import { Env } from './types';
 import { handleDomainLookup } from './handlers/domainLookup';
 import { handleSiteScraper } from './handlers/siteScraper';
 import { handleGenerateAgent } from './handlers/generateAgent';
+import { createAgent } from './handlers/createAgent';
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -59,6 +60,17 @@ export default {
 		
 		if (url.pathname === '/api/generate-agent' && request.method === 'POST') {
 			const response = await handleGenerateAgent(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		if (url.pathname === '/api/create-agent' && request.method === 'POST') {
+			const response = await createAgent(request, env);
 			
 			// Add CORS headers to response
 			Object.entries(corsHeaders).forEach(([key, value]) => {

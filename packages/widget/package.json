@@ -1,0 +1,45 @@
+{
+  "name": "@talkaiweb/widget",
+  "version": "1.0.0",
+  "description": "Embeddable voice chat widget for websites",
+  "type": "module",
+  "main": "./dist/widget.umd.js",
+  "module": "./dist/widget.js",
+  "types": "./dist/widget.d.ts",
+  "exports": {
+    ".": {
+      "import": "./dist/widget.js",
+      "require": "./dist/widget.umd.js",
+      "types": "./dist/widget.d.ts"
+    },
+    "./style.css": "./dist/widget.css"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "vitest",
+    "test:ui": "vitest --ui"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "jsdom": "^23.0.0",
+    "terser": "^5.43.1",
+    "typescript": "^5.0.0",
+    "vite": "^5.0.0",
+    "vitest": "^1.0.0"
+  },
+  "keywords": [
+    "voice",
+    "chat",
+    "widget",
+    "vapi",
+    "embeddable"
+  ],
+  "dependencies": {
+    "@vapi-ai/web": "^2.3.8"
+  }
+}

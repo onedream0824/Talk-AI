@@ -1,5 +1,7 @@
-import { Env, GenerateAgentRequest, ErrorResponse } from '../types';
+import { Env, GenerateAgentRequest, GenerateAgentResponse, ErrorResponse } from '../types';
 import { validateContent, extractDomainFromSiteId } from '../utils/contentValidator';
+import { hashContent, getAssistantCacheKey, getContentHashKey } from '../utils/hashUtils';
+import { OpenAIService } from '../services/openaiService';
 
 /**
  * Handle POST /api/generate-agent requests
@@ -22,11 +24,33 @@ export async function handleGenerateAgent(request: Request, env: Env): Promise<R
 
     // Parse query parameters
     const url = new URL(request.url);
-    const refresh = url.searchParams.get('refresh') === 'true';
+    const forceRefresh = url.searchParams.get('force') === 'true';
 
-    // Retrieve HTML from KV storage
-    const kvKey = `siteHtml:${body.siteId}`;
-    const siteHtml = await env.CACHE?.get(kvKey);
+    // Retrieve HTML from KV storage using the scraper's cache key format
+    const domain = extractDomainFromSiteId(body.siteId);
+    const kvKey = `scrape:${domain}:v2`;
+    const cachedData = await env.CACHE?.get(kvKey);
+    
+    let siteHtml: string | null = null;
+    if (cachedData) {
+      try {
+        const parsedData = JSON.parse(cachedData);
+        
+        // Check if we have cleanedHtml (normal scraping)
+        if (parsedData.cleanedHtml) {
+          siteHtml = parsedData.cleanedHtml;
+        } 
+        // If no cleanedHtml but we have pages data (bot-protected sites)
+        else if (parsedData.pages && Array.isArray(parsedData.pages)) {
+          // Combine all page content as fallback
+          siteHtml = parsedData.pages
+            .map((page: any) => `${page.title || ''}\n${page.content || ''}`)
+            .join('\n\n');
+        }
+      } catch (error) {
+        console.error('Failed to parse cached scraper data:', error);
+      }
+    }
     
     if (!siteHtml) {
       return new Response(JSON.stringify({
@@ -42,32 +66,115 @@ export async function handleGenerateAgent(request: Request, env: Env): Promise<R
     const validation = validateContent(siteHtml);
     
     if (!validation.isValid) {
+      // Check if this might be a bot-protected site
+      const isBotProtected = siteHtml.includes('bot protection') || 
+                            siteHtml.includes('sitemap.xml') ||
+                            validation.tokenCount < 100;
+      
+      const message = validation.error === 'content_too_sparse' 
+        ? isBotProtected 
+          ? `Website appears to be bot-protected. Only ${validation.tokenCount} tokens available. Please try a different website or contact support.`
+          : `Content does not meet minimum requirements. Token count: ${validation.tokenCount}, Title found: ${!!validation.title}`
+        : 'Content validation failed';
+        
       return new Response(JSON.stringify({
         error: validation.error,
-        message: validation.error === 'content_too_sparse' 
-          ? `Content does not meet minimum requirements. Token count: ${validation.tokenCount}, Title found: ${!!validation.title}`
-          : 'Content validation failed'
+        message
       } as ErrorResponse), {
         status: 422,
         headers: { 'Content-Type': 'application/json' }
       });
     }
 
-    // Extract domain for later use
-    const domain = extractDomainFromSiteId(body.siteId);
+    // Generate content hash for deterministic caching
+    const contentHash = await hashContent(siteHtml);
+    const assistantCacheKey = getAssistantCacheKey(contentHash);
+    const contentHashKey = getContentHashKey(body.siteId);
 
-    // For now, return the validated data (will be extended in next subtasks)
-    return new Response(JSON.stringify({
-      message: 'Content validated successfully',
-      siteId: body.siteId,
-      domain,
-      tokenCount: validation.tokenCount,
-      title: validation.title,
-      refresh
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    // Check if we have a cached schema for this content
+    if (!forceRefresh && env.CACHE) {
+      try {
+        const cachedSchema = await env.CACHE.get(assistantCacheKey, 'json');
+        if (cachedSchema) {
+          // Update the content hash mapping for this siteId
+          await env.CACHE.put(contentHashKey, contentHash, { expirationTtl: 7 * 24 * 60 * 60 }); // 7 days
+          
+          return new Response(JSON.stringify({
+            schema: cachedSchema,
+            contentHash,
+            cached: true
+          } as GenerateAgentResponse), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' }
+          });
+        }
+      } catch (error) {
+        console.error('Cache lookup error:', error);
+        // Continue to generation if cache fails
+      }
+    }
+
+    // Store content hash for this siteId for future cache checks
+    if (env.CACHE) {
+      try {
+        await env.CACHE.put(contentHashKey, contentHash, { expirationTtl: 7 * 24 * 60 * 60 }); // 7 days
+      } catch (error) {
+        console.error('Failed to store content hash:', error);
+      }
+    }
+
+    // Domain already extracted above for cache key
+
+    // Initialize OpenAI service
+    if (!env.OPENAI_API_KEY) {
+      return new Response(JSON.stringify({
+        error: 'service_unavailable',
+        message: 'OpenAI service not configured'
+      } as ErrorResponse), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+
+    const openaiService = new OpenAIService(env.OPENAI_API_KEY);
+
+    try {
+      // Generate VAPI assistant schema using OpenAI
+      const assistantSchema = await openaiService.analyzeContent(siteHtml);
+
+      // Cache the generated schema
+      if (env.CACHE) {
+        try {
+          await env.CACHE.put(assistantCacheKey, JSON.stringify(assistantSchema), { 
+            expirationTtl: 7 * 24 * 60 * 60 // 7 days
+          });
+        } catch (error) {
+          console.error('Failed to cache assistant schema:', error);
+          // Continue even if caching fails
+        }
+      }
+
+      return new Response(JSON.stringify({
+        schema: assistantSchema,
+        contentHash,
+        cached: false
+      } as GenerateAgentResponse), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+    } catch (openaiError: any) {
+      console.error('OpenAI analysis error:', openaiError);
+      
+      // Return mapped error from OpenAI service
+      return new Response(JSON.stringify({
+        error: openaiError.code || 'analysis_error',
+        message: openaiError.message || 'Failed to analyze content'
+      } as ErrorResponse), {
+        status: openaiError.status || 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
   } catch (error) {
     console.error('Generate agent error:', error);

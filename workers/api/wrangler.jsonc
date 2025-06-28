@@ -22,15 +22,15 @@
 	 * KV Bindings
 	 */
 	"kv_namespaces": [
-		{ "binding": "CACHE", "id": "your_kv_namespace_id", "preview_id": "your_preview_kv_namespace_id" }
+		{ "binding": "CACHE", "id": "91c8a3293e6b4adcaeabae1b4e335567", "preview_id": "234e18f77dd344df917cb9cac99472e7" }
 	],
 
 	/**
 	 * R2 Bindings
 	 */
-	"r2_buckets": [
-		{ "binding": "STORAGE", "bucket_name": "talkaiweb-storage", "preview_bucket_name": "talkaiweb-storage-preview" }
-	],
+	// "r2_buckets": [
+	//	{ "binding": "STORAGE", "bucket_name": "talkaiweb-storage", "preview_bucket_name": "talkaiweb-storage-preview" }
+	// ],
 
 	/**
 	 * Durable Objects
@@ -72,10 +72,10 @@
 	 */
 	// "services": [{ "binding": "MY_SERVICE", "service": "my-service" }]
 
-	"migrations": [
-		{
-			"tag": "v1", 
-			"new_classes": ["SessionManager"]
-		}
-	]
+	// "migrations": [
+	//	{
+	//		"tag": "v1", 
+	//		"new_classes": ["SessionManager"]
+	//	}
+	// ]
 }

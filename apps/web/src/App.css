@@ -811,9 +811,12 @@ p {
   border-radius: var(--border-radius-lg);
   font-size: var(--font-size-lg);
   font-weight: 600;
-  cursor: pointer;
+  cursor: pointer !important;
   transition: all 0.3s ease;
   box-shadow: 0 4px 15px rgba(104, 4, 231, 0.3);
+  position: relative;
+  z-index: 999 !important;
+  pointer-events: auto !important;
 }
 
 .continue-button:hover:not(:disabled) {

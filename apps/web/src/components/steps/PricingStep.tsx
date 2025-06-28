@@ -1,4 +1,5 @@
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
 
 interface PricingPlan {
@@ -14,6 +15,7 @@ interface PricingPlan {
 
 export default function PricingStep() {
 
+  const navigate = useNavigate();
   const { nextStep, updateUserData, userData } = useOnboardingStore();
   const [selectedPlan, setSelectedPlan] = useState(userData.selectedPlan || '');
 
@@ -203,6 +205,7 @@ export default function PricingStep() {
   const handleContinue = () => {
     if (selectedPlan) {
       nextStep();
+      navigate('/pay');
     }
   };
 

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkAI Widget Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .demo-content {
+            max-width: 800px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 1rem;
+        }
+        p {
+            font-size: 1.2rem;
+            margin-bottom: 2rem;
+            opacity: 0.9;
+        }
+        .instructions {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+            text-align: left;
+        }
+        .code {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            border-radius: 5px;
+            font-family: monospace;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="demo-content">
+        <h1>🎤 TalkAI Widget Demo</h1>
+        <p>Look for the voice chat bubble in the bottom-right corner!</p>
+        <p>Click it to start a conversation with your AI assistant.</p>
+        
+        <div class="instructions">
+            <h3>🔧 How to Test:</h3>
+            <ol>
+                <li>Get your VAPI public key from <a href="https://dashboard.vapi.ai" target="_blank" style="color: #ffd700;">dashboard.vapi.ai</a></li>
+                <li>Create an assistant in your VAPI dashboard</li>
+                <li>Replace the demo values below with your real credentials</li>
+                <li>The widget will appear and work with real voice conversations!</li>
+            </ol>
+            
+            <h4>Current Configuration:</h4>
+            <div class="code">
+                data-agent="demo-agent-xyz123"<br>
+                data-vapi-key="YOUR_VAPI_PUBLIC_KEY_HERE"
+            </div>
+            
+            <p><small>⚠️ Note: This demo uses placeholder values. You'll need real VAPI credentials for voice functionality.</small></p>
+        </div>
+    </div>
+    
+    <!-- TalkAI Voice Widget -->
+    <script src="/widget.js" 
+            data-agent="demo-agent-xyz123"
+            data-vapi-key="YOUR_VAPI_PUBLIC_KEY_HERE"
+            data-color="#007bff"
+            data-position="bottom-right">
+    </script>
+</body>
+</html> 

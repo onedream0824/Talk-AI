@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Widget Test - Script Config</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-info {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .console-output {
+            background: #1a1a1a;
+            color: #00ff00;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-info">
+        <h1>🧪 Widget Test - Script Configuration</h1>
+        <p><strong>Configuration Method:</strong> Script tag with data attributes</p>
+        <p><strong>Expected:</strong> Blue widget bubble in bottom-right corner</p>
+        <p><strong>Agent ID:</strong> test-agent-script-123</p>
+        <p><strong>Position:</strong> bottom-right</p>
+        <p><strong>Color:</strong> #0066cc</p>
+        
+        <div class="console-output">
+            Open Developer Tools (F12) → Console to see widget logs
+        </div>
+    </div>
+
+    <!-- Widget Script with Configuration -->
+    <script 
+        src="./dist/widget.js" 
+        data-agent="test-agent-script-123"
+        data-color="#0066cc"
+        data-position="bottom-right"
+        data-theme="light"
+    ></script>
+
+    <script>
+        // Log widget state for debugging
+        setTimeout(() => {
+            if (window.VapiWidget) {
+                console.log('🎯 Widget State:', window.VapiWidget.getState());
+                console.log('🎯 Widget API Methods:', Object.keys(window.VapiWidget));
+            }
+        }, 1000);
+    </script>
+</body>
+</html> 

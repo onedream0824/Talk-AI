@@ -10,14 +10,32 @@ interface AuthGateProps {
 export function AuthGate({ children, fallback, redirectTo = '/' }: AuthGateProps) {
   const { user, isLoading } = useAuth();
 
-  // Show loading state while checking authentication
-  if (isLoading) {
+  // Check if we're in the middle of an OAuth callback
+  const isOAuthCallback = () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const hash = window.location.hash;
+    return urlParams.has('code') || hash.includes('access_token') || hash.includes('id_token');
+  };
+
+  // Debug logging
+  console.log('AuthGate Debug:', {
+    user: user ? 'authenticated' : 'null',
+    isLoading,
+    isOAuthCallback: isOAuthCallback(),
+    currentUrl: window.location.href,
+    urlParams: window.location.search,
+    hash: window.location.hash
+  });
+
+  // Show loading state while checking authentication or during OAuth callback
+  if (isLoading || isOAuthCallback()) {
+    console.log('AuthGate: Showing loading state');
     return (
       <div style={{
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        minHeight: '200px',
+        minHeight: '400px',
         color: 'var(--color-purple-7)'
       }}>
         <div style={{ textAlign: 'center' }}>
@@ -27,7 +45,7 @@ export function AuthGate({ children, fallback, redirectTo = '/' }: AuthGateProps
           }}>
             🔐
           </div>
-          <p>Checking authentication...</p>
+          <p>{isOAuthCallback() ? 'Completing sign in...' : 'Checking authentication...'}</p>
         </div>
       </div>
     );
@@ -35,10 +53,12 @@ export function AuthGate({ children, fallback, redirectTo = '/' }: AuthGateProps
 
   // If user is authenticated, render children
   if (user) {
+    console.log('AuthGate: User authenticated, rendering dashboard');
     return <>{children}</>;
   }
 
   // If user is not authenticated, show fallback or redirect
+  console.log('AuthGate: User not authenticated, redirecting to:', redirectTo);
   if (fallback) {
     return <>{fallback}</>;
   }

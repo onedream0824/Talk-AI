@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOnboardingStore, STEPS, STEP_ROUTES, type OnboardingStep } from './store/onboardingStore';
 import ProgressBar from './components/ProgressBar';
-import AuthTest from './components/AuthTest';
 import { AuthGate } from './components/AuthGate';
 import { Dashboard } from './components/Dashboard';
 
@@ -24,6 +23,11 @@ function RouteSync() {
   const { setStep, currentStep } = useOnboardingStore();
 
   useEffect(() => {
+    // Skip route sync for dashboard - it's not part of onboarding flow
+    if (location.pathname === '/dashboard') {
+      return;
+    }
+
     // Find step based on current pathname
     const stepEntry = Object.entries(STEP_ROUTES).find(([, route]) => route === location.pathname);
     
@@ -33,7 +37,7 @@ function RouteSync() {
         setStep(step);
       }
     } else {
-      // If no matching route, redirect to landing
+      // If no matching route and not dashboard, redirect to landing
       navigate('/', { replace: true });
     }
   }, [location.pathname, setStep, currentStep, navigate]);
@@ -113,7 +117,6 @@ function AppContent() {
                     className="step-container"
                   >
                     <LandingStep />
-                    <AuthTest />
                   </motion.div>
                 }
               />

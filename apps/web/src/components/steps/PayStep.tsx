@@ -41,6 +41,13 @@ export default function PayStep() {
     navigate('/snippet');
   };
 
+  const handleDevBypass = () => {
+    // Developer bypass for testing
+    updateUserData({ paymentStatus: 'completed' });
+    nextStep();
+    navigate('/snippet');
+  };
+
   const isFormValid = formData.cardNumber.length >= 16 && 
                      formData.expiryDate.length >= 5 && 
                      formData.cvv.length >= 3 && 
@@ -187,6 +194,26 @@ export default function PayStep() {
       }}>
         🔒 Your payment information is secure and encrypted
       </p>
+
+      {/* Developer bypass button */}
+      <button
+        type="button"
+        onClick={handleDevBypass}
+        style={{
+          width: '100%',
+          marginTop: 'var(--spacing-lg)',
+          padding: 'var(--spacing-md)',
+          backgroundColor: '#ff6b35',
+          color: 'white',
+          border: 'none',
+          borderRadius: 'var(--border-radius)',
+          cursor: 'pointer',
+          fontSize: '18px',
+          fontWeight: 'bold'
+        }}
+      >
+        🚀 SKIP PAYMENT (DEV MODE)
+      </button>
     </div>
   );
 } 

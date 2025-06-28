@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Widget Test - Window Config</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .test-info {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .console-output {
+            background: #1a1a1a;
+            color: #00ff00;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: monospace;
+            margin-top: 10px;
+        }
+        .controls {
+            margin-top: 20px;
+        }
+        button {
+            background: #0066cc;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 10px;
+            margin-bottom: 10px;
+        }
+        button:hover {
+            background: #0052a3;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-info">
+        <h1>🧪 Widget Test - Window Configuration</h1>
+        <p><strong>Configuration Method:</strong> window.WIDGET_CONFIG</p>
+        <p><strong>Expected:</strong> Green widget bubble in bottom-left corner</p>
+        <p><strong>Agent ID:</strong> test-agent-window-456</p>
+        <p><strong>Position:</strong> bottom-left</p>
+        <p><strong>Color:</strong> #00cc66</p>
+        
+        <div class="console-output">
+            Open Developer Tools (F12) → Console to see widget logs
+        </div>
+
+        <div class="controls">
+            <h3>🎮 Test Widget API:</h3>
+            <button onclick="testOpen()">📞 Open Widget</button>
+            <button onclick="testClose()">❌ Close Widget</button>
+            <button onclick="testToggle()">🔄 Toggle Widget</button>
+            <button onclick="testGetState()">📊 Get State</button>
+            <button onclick="testUpdateConfig()">⚙️ Update Config</button>
+        </div>
+    </div>
+
+    <script>
+        // Set configuration before loading widget
+        window.WIDGET_CONFIG = {
+            agentId: 'test-agent-window-456',
+            color: '#00cc66',
+            position: 'bottom-left',
+            theme: 'dark'
+        };
+
+        // Test functions
+        function testOpen() {
+            if (window.VapiWidget) {
+                window.VapiWidget.open();
+                console.log('🔓 Widget opened');
+            }
+        }
+
+        function testClose() {
+            if (window.VapiWidget) {
+                window.VapiWidget.close();
+                console.log('🔒 Widget closed');
+            }
+        }
+
+        function testToggle() {
+            if (window.VapiWidget) {
+                window.VapiWidget.toggle();
+                console.log('🔄 Widget toggled');
+            }
+        }
+
+        function testGetState() {
+            if (window.VapiWidget) {
+                const state = window.VapiWidget.getState();
+                console.log('📊 Current state:', state);
+                alert('State: ' + JSON.stringify(state, null, 2));
+            }
+        }
+
+        function testUpdateConfig() {
+            if (window.VapiWidget) {
+                const newConfig = {
+                    color: '#ff6600',
+                    position: 'top-right'
+                };
+                window.VapiWidget.updateConfig(newConfig);
+                console.log('⚙️ Config updated:', newConfig);
+            }
+        }
+    </script>
+
+    <!-- Load widget after config is set -->
+    <script src="./dist/widget.js"></script>
+
+    <script>
+        // Log widget state after initialization
+        setTimeout(() => {
+            if (window.VapiWidget) {
+                console.log('🎯 Initial Widget State:', window.VapiWidget.getState());
+                console.log('🎯 Available API Methods:', Object.keys(window.VapiWidget));
+            }
+        }, 1000);
+    </script>
+</body>
+</html> 

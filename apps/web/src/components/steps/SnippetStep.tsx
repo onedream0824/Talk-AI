@@ -1,10 +1,16 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
+import { useAuth } from '../AuthProvider';
 
 export default function SnippetStep() {
+  const navigate = useNavigate();
   const { userData } = useOnboardingStore();
+  const { user, signIn, isLoading } = useAuth();
   const [copied, setCopied] = useState(false);
   const [snippet, setSnippet] = useState('');
+  const [showSignIn, setShowSignIn] = useState(false);
+  const [isAuthenticating, setIsAuthenticating] = useState(false);
 
   // Generate installation snippet based on user data
   useEffect(() => {
@@ -12,34 +18,42 @@ export default function SnippetStep() {
     const voice = userData.voicePreference || 'sarah';
     const plan = userData.selectedPlan || 'starter';
     
-    const generatedSnippet = `<!-- TalkAI Installation Code -->
-<script>
-  (function() {
-    var talkAI = document.createElement('script');
-    talkAI.src = 'https://cdn.talkai.com/widget.js';
-    talkAI.async = true;
-    talkAI.setAttribute('data-domain', '${domain}');
-    talkAI.setAttribute('data-voice', '${voice}');
-    talkAI.setAttribute('data-plan', '${plan}');
-    talkAI.setAttribute('data-api-key', 'YOUR_API_KEY_HERE');
+    // Generate a demo agent ID (in production, this would come from your backend)
+    const demoAgentId = 'demo-agent-' + Math.random().toString(36).substr(2, 9);
     
-    var firstScript = document.getElementsByTagName('script')[0];
-    firstScript.parentNode.insertBefore(talkAI, firstScript);
-  })();
+    const generatedSnippet = `<!-- TalkAI Voice Widget -->
+<script src="https://yourdomain.com/widget.js" 
+        data-agent="${demoAgentId}"
+        data-vapi-key="YOUR_VAPI_PUBLIC_KEY_HERE"
+        data-color="#007bff"
+        data-position="bottom-right">
 </script>
 
-<!-- Optional: Custom styling -->
-<style>
-  .talkai-widget {
-    position: fixed;
-    bottom: 20px;
-    right: 20px;
-    z-index: 1000;
-  }
-</style>`;
+<!-- Alternative configuration method -->
+<script>
+  // Optional: Configure via JavaScript
+  window.VapiWidgetConfig = {
+    agentId: "${demoAgentId}",
+    vapiPublicKey: "YOUR_VAPI_PUBLIC_KEY_HERE",
+    color: "#007bff",
+    position: "bottom-right",
+    theme: "auto",
+    size: "medium"
+  };
+</script>`;
     
     setSnippet(generatedSnippet);
   }, [userData]);
+
+  // Handle authentication state changes - redirect to dashboard when user signs in
+  useEffect(() => {
+    if (user && isAuthenticating) {
+      // User just signed in, redirect to dashboard
+      setIsAuthenticating(false);
+      setShowSignIn(false);
+      navigate('/dashboard');
+    }
+  }, [user, isAuthenticating, navigate]);
 
   const handleCopy = async () => {
     try {
@@ -56,19 +70,86 @@ export default function SnippetStep() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'talkai-installation.html';
+    a.download = 'talkai-widget-installation.html';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 
+  const handleGoToDashboard = () => {
+    if (user) {
+      // User is already authenticated, go to dashboard
+      navigate('/dashboard');
+    } else {
+      // User needs to sign in first
+      setShowSignIn(true);
+    }
+  };
+
+  const handleSignIn = async () => {
+    try {
+      setIsAuthenticating(true);
+      await signIn('google');
+      // Redirect will be handled by useEffect when user state changes
+    } catch (error) {
+      console.error('Sign in failed:', error);
+      setIsAuthenticating(false);
+      alert('Sign in failed. Please try again.');
+    }
+  };
+
+  const handleTestWidget = () => {
+    // Open a test page with the widget
+    const testHTML = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkAI Widget Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 40px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            min-height: 100vh;
+            margin: 0;
+        }
+        .demo-content {
+            max-width: 800px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        h1 { font-size: 3rem; margin-bottom: 1rem; }
+        p { font-size: 1.2rem; margin-bottom: 2rem; opacity: 0.9; }
+    </style>
+</head>
+<body>
+    <div class="demo-content">
+        <h1>🎤 TalkAI Widget Demo</h1>
+        <p>Look for the voice chat bubble in the bottom-right corner!</p>
+        <p>Click it to start a conversation with your AI assistant.</p>
+        <p><small>Note: You'll need a real VAPI public key for this to work.</small></p>
+    </div>
+    
+    ${snippet}
+</body>
+</html>`;
+    
+    const blob = new Blob([testHTML], { type: 'text/html' });
+    const url = URL.createObjectURL(blob);
+    window.open(url, '_blank');
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   return (
     <div style={{ maxWidth: '700px', margin: '0 auto' }}>
       <div className="text-center" style={{ marginBottom: 'var(--spacing-xl)' }}>
-        <h2>🎉 Welcome to TalkAI!</h2>
+        <h2>🎉 Your Voice Widget is Ready!</h2>
         <p className="text-muted">
-          Your AI voice assistant is ready! Add this code to your website to get started.
+          Add this simple code snippet to your website and start engaging visitors with AI-powered voice conversations.
         </p>
       </div>
 
@@ -111,6 +192,13 @@ export default function SnippetStep() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 'var(--spacing-md)' }}>
           <h3 style={{ margin: 0 }}>Installation Code</h3>
           <div style={{ display: 'flex', gap: 'var(--spacing-sm)' }}>
+            <button
+              onClick={handleTestWidget}
+              className="btn btn-primary"
+              style={{ fontSize: 'var(--font-size-sm)' }}
+            >
+              🧪 Test Widget
+            </button>
             <button
               onClick={handleCopy}
               className="btn btn-secondary"
@@ -158,15 +246,53 @@ export default function SnippetStep() {
             Copy the code above and paste it before the closing <code>&lt;/body&gt;</code> tag on your website
           </li>
           <li style={{ marginBottom: 'var(--spacing-sm)' }}>
-            Replace <code>YOUR_API_KEY_HERE</code> with your actual API key (check your email)
+            Replace <code>YOUR_VAPI_PUBLIC_KEY_HERE</code> with your VAPI public key from <a href="https://dashboard.vapi.ai" target="_blank" rel="noopener noreferrer">dashboard.vapi.ai</a>
           </li>
           <li style={{ marginBottom: 'var(--spacing-sm)' }}>
-            Test the widget by visiting your website - it should appear in the bottom-right corner
+            Test the widget by visiting your website - a voice chat bubble will appear in the bottom-right corner
           </li>
           <li>
-            Customize the styling and positioning as needed for your brand
+            Customize the appearance by modifying the <code>data-color</code> and <code>data-position</code> attributes
           </li>
         </ol>
+      </div>
+
+      {/* Features Highlight */}
+      <div style={{
+        backgroundColor: 'var(--color-success-light)',
+        padding: 'var(--spacing-lg)',
+        borderRadius: 'var(--border-radius-lg)',
+        marginBottom: 'var(--spacing-xl)'
+      }}>
+        <h4 style={{ margin: '0 0 var(--spacing-md) 0', color: 'var(--color-success)' }}>
+          ✨ Widget Features
+        </h4>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--spacing-md)' }}>
+          <div>
+            <strong>🎯 Smart Positioning</strong><br />
+            <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+              Automatically adapts to mobile and desktop
+            </span>
+          </div>
+          <div>
+            <strong>🎨 Brand Matching</strong><br />
+            <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+              Customizable colors and themes
+            </span>
+          </div>
+          <div>
+            <strong>⚡ Fast Loading</strong><br />
+            <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+              Lightweight and optimized for performance
+            </span>
+          </div>
+          <div>
+            <strong>🔒 Privacy First</strong><br />
+            <span style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
+              No tracking, respects user privacy
+            </span>
+          </div>
+        </div>
       </div>
 
       {/* Next Steps */}
@@ -176,17 +302,17 @@ export default function SnippetStep() {
           <div className="card" style={{ textAlign: 'center' }}>
             <h5>📊 Dashboard</h5>
             <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
-              Monitor conversations and analytics in your dashboard
+              Monitor conversations, analytics, and manage your agents
             </p>
           </div>
           <div className="card" style={{ textAlign: 'center' }}>
-            <h5>🎨 Customize</h5>
+            <h5>🤖 Create Agents</h5>
             <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
-              Personalize your AI's responses and appearance
+              Build custom AI assistants for different use cases
             </p>
           </div>
           <div className="card" style={{ textAlign: 'center' }}>
-            <h5>📈 Scale</h5>
+            <h5>📈 Scale Up</h5>
             <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)' }}>
               Upgrade your plan as your traffic grows
             </p>
@@ -194,14 +320,75 @@ export default function SnippetStep() {
         </div>
 
         <div style={{ display: 'flex', gap: 'var(--spacing-md)', justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button className="btn btn-primary" style={{ fontSize: 'var(--font-size-lg)' }}>
-            Go to Dashboard
+          <button 
+            onClick={handleGoToDashboard}
+            className="btn btn-primary" 
+            style={{ fontSize: 'var(--font-size-lg)' }}
+          >
+            {user ? 'Go to Dashboard' : 'Sign Up & Go to Dashboard'}
           </button>
-          <button className="btn btn-secondary" style={{ fontSize: 'var(--font-size-lg)' }}>
-            View Documentation
+          <button 
+            onClick={handleTestWidget}
+            className="btn btn-secondary" 
+            style={{ fontSize: 'var(--font-size-lg)' }}
+          >
+            🧪 Test Widget
           </button>
         </div>
       </div>
+
+      {/* Sign In Modal */}
+      {showSignIn && !user && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 1000
+        }}>
+          <div style={{
+            backgroundColor: 'white',
+            padding: 'var(--spacing-2xl)',
+            borderRadius: 'var(--border-radius-lg)',
+            maxWidth: '400px',
+            width: '90%',
+            textAlign: 'center',
+            boxShadow: '0 10px 30px rgba(0, 0, 0, 0.3)'
+          }}>
+            <h3 style={{ marginBottom: 'var(--spacing-lg)' }}>Sign Up to Access Your Dashboard</h3>
+            <p style={{ color: 'var(--color-text-muted)', marginBottom: 'var(--spacing-xl)' }}>
+              Create an account to manage your AI voice assistants, view analytics, and create custom agents.
+            </p>
+            
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-md)' }}>
+              <button
+                onClick={handleSignIn}
+                disabled={isLoading || isAuthenticating}
+                className="btn btn-primary"
+                style={{ 
+                  fontSize: 'var(--font-size-lg)',
+                  padding: 'var(--spacing-lg) var(--spacing-xl)'
+                }}
+              >
+                {isLoading || isAuthenticating ? 'Signing in...' : '🔐 Sign in with Google'}
+              </button>
+              
+              <button
+                onClick={() => setShowSignIn(false)}
+                className="btn btn-secondary"
+                style={{ fontSize: 'var(--font-size-md)' }}
+              >
+                Maybe Later
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 } 

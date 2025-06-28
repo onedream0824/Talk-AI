@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VapiWidget Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 40px;
+            line-height: 1.6;
+        }
+        .test-section {
+            margin: 20px 0;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        .test-section h3 {
+            margin-top: 0;
+            color: #333;
+        }
+        .code {
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: monospace;
+            margin: 10px 0;
+        }
+        .controls {
+            margin: 20px 0;
+        }
+        button {
+            padding: 10px 20px;
+            margin: 5px;
+            border: none;
+            border-radius: 4px;
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+    </style>
+</head>
+<body>
+    <h1>VapiWidget Test Page</h1>
+    <p>This page tests the widget bootstrapping and configuration system.</p>
+
+    <div class="test-section">
+        <h3>Test 1: Script Tag Configuration</h3>
+        <p>Widget should auto-initialize from script tag with data attributes:</p>
+        <div class="code">
+            &lt;script src="./dist/widget.js" data-agent="test-agent-123" data-color="#ff6b6b" data-position="bottom-left"&gt;&lt;/script&gt;
+        </div>
+        <script src="./dist/widget.js" data-agent="test-agent-123" data-color="#ff6b6b" data-position="bottom-left"></script>
+    </div>
+
+    <div class="test-section">
+        <h3>Test 2: Manual Widget Control</h3>
+        <p>Test the widget API methods:</p>
+        <div class="controls">
+            <button onclick="openWidget()">Open Widget</button>
+            <button onclick="closeWidget()">Close Widget</button>
+            <button onclick="toggleWidget()">Toggle Widget</button>
+            <button onclick="getState()">Get State</button>
+            <button onclick="updateConfig()">Update Config</button>
+        </div>
+        <div id="output" style="margin-top: 10px; padding: 10px; background: #f8f9fa; border-radius: 4px;"></div>
+    </div>
+
+    <div class="test-section">
+        <h3>Test 3: Configuration Priority</h3>
+        <p>Window config should be overridden by script tag config:</p>
+        <div class="code">
+            window.WIDGET_CONFIG = { agentId: 'window-agent', color: '#00ff00' };
+        </div>
+        <script>
+            window.WIDGET_CONFIG = { agentId: 'window-agent', color: '#00ff00' };
+        </script>
+    </div>
+
+    <script>
+        function log(message) {
+            const output = document.getElementById('output');
+            output.innerHTML = `<strong>Result:</strong> ${message}`;
+            console.log(message);
+        }
+
+        function openWidget() {
+            if (window.VAPI_WIDGET) {
+                window.VAPI_WIDGET.open();
+                log('Widget opened');
+            } else {
+                log('Widget not found');
+            }
+        }
+
+        function closeWidget() {
+            if (window.VAPI_WIDGET) {
+                window.VAPI_WIDGET.close();
+                log('Widget closed');
+            } else {
+                log('Widget not found');
+            }
+        }
+
+        function toggleWidget() {
+            if (window.VAPI_WIDGET) {
+                window.VAPI_WIDGET.toggle();
+                log('Widget toggled');
+            } else {
+                log('Widget not found');
+            }
+        }
+
+        function getState() {
+            if (window.VAPI_WIDGET) {
+                const state = window.VAPI_WIDGET.getState();
+                log(`State: ${JSON.stringify(state, null, 2)}`);
+            } else {
+                log('Widget not found');
+            }
+        }
+
+        function updateConfig() {
+            if (window.VAPI_WIDGET) {
+                window.VAPI_WIDGET.updateConfig({ 
+                    color: '#9b59b6', 
+                    position: 'top-right' 
+                });
+                log('Config updated: color=#9b59b6, position=top-right');
+            } else {
+                log('Widget not found');
+            }
+        }
+
+        // Log widget initialization
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => {
+                if (window.VAPI_WIDGET) {
+                    log('Widget successfully initialized!');
+                    console.log('Widget config:', window.VAPI_WIDGET.getConfig());
+                } else {
+                    log('Widget failed to initialize');
+                }
+            }, 100);
+        });
+    </script>
+</body>
+</html> 

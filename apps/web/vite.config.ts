@@ -12,9 +12,9 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'http://localhost:8787',
+        target: 'https://api.jonas-470.workers.dev',
         changeOrigin: true,
-        secure: false,
+        secure: true,
       }
     }
   },

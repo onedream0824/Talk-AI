@@ -8,6 +8,7 @@
   ],
   "dependencies": {
     "@supabase/supabase-js": "^2.50.1",
+    "@vapi-ai/web": "^2.3.8",
     "clsx": "^2.1.1",
     "eslint": "^9.29.0",
     "framer-motion": "^12.19.1",
