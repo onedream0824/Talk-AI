@@ -75,10 +75,13 @@ export default function LookupStep() {
         throw new Error('No content could be extracted from this website. The site may be blocking automated access or contain only dynamic content.');
       }
 
+      // Extract company name from domain (remove TLD)
+      const companyName = cleanDomain.split('.')[0].charAt(0).toUpperCase() + cleanDomain.split('.')[0].slice(1);
+      
       // Update user data with results
       updateUserData({ 
         domain: cleanDomain,
-        companyName: cleanDomain, // Use domain as company name for now
+        companyName: companyName,
         monthlyVisits: data.monthlyVisits || estimateTrafficFromPages(data.pagesScraped)
       });
       

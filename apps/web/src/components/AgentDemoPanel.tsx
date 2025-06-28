@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useOnboardingStore } from '../store/onboardingStore';
+import { VoiceWaveform } from './VoiceWaveform';
 
 // Type definitions for Vapi SDK
 interface VapiClient {
@@ -41,28 +42,21 @@ type CallStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
 // Helper function to format agent instructions
 const formatAgentInstructions = (selectedVoiceName: string, companyName: string, scrapedContent: string) => {
-  return {
-    role: {
-      description: `You are ${selectedVoiceName}, a professional voice assistant for ${companyName}. You represent the company in voice conversations with users.`
-    },
-    tone: {
-      description: "Speak in a friendly, informative, and professional tone. Be concise and clear in your responses."
-    },
-    goal: {
-      description: "Your goal is to assist users by answering questions about the company, its products/services, and guiding them to relevant information."
-    },
-    specifics: {
-      description: "Use the following website content as your knowledge base:",
-      content: scrapedContent
-    },
-    guidelines: [
-      "You are in a voice conversation - keep responses concise and natural",
-      "Focus on the most relevant information from the website",
-      "If you don't know something specific, politely say so and offer to help with something else",
-      "Stay within the context of the company and its offerings",
-      "Keep responses under 3-4 sentences for better voice interaction"
-    ]
-  };
+  return `You are ${selectedVoiceName}, a professional voice assistant for ${companyName}. You represent the company in voice conversations with users.
+
+TONE: Speak in a friendly, informative, and professional tone. Be concise and clear in your responses.
+
+GOAL: Your goal is to assist users by answering questions about the company, its products/services, and guiding them to relevant information.
+
+KNOWLEDGE BASE: Use the following website content as your knowledge base:
+${scrapedContent}
+
+GUIDELINES:
+- You are in a voice conversation - keep responses concise and natural and under 30 words.
+- Focus on the most relevant information from the website
+- If you don't know something specific, politely say so and offer to help with something else
+- Stay within the context of the company and its offerings
+- Keep responses under 30 words for better voice interaction`;
 };
 
 export function AgentDemoPanel() {
@@ -73,6 +67,7 @@ export function AgentDemoPanel() {
   const [scrapedContent, setScrapedContent] = useState<string | null>(null);
   const { userData } = useOnboardingStore();
   const [callStatus, setCallStatus] = useState<CallStatus>('disconnected');
+  const [volumeLevel, setVolumeLevel] = useState(0);
 
   // Load scraped content
   useEffect(() => {
@@ -189,225 +184,126 @@ export function AgentDemoPanel() {
   }, [vapiClient]);
 
   const startCall = async () => {
-    if (!vapiClient || !userData.voicePreference) {
-      console.error('❌ Cannot start call: VAPI client or voice preference not set');
-      setError('Cannot start call: VAPI client or voice preference not set');
+    if (!vapiClient) {
+      console.error('❌ Cannot start call: VAPI client not initialized');
+      setError('Cannot start call: VAPI client not initialized');
       return;
     }
     
     try {
-      // Get the selected voice configuration
-      const voiceConfig = voiceConfigs[userData.voicePreference as keyof typeof voiceConfigs];
-      if (!voiceConfig) {
-        throw new Error(`Invalid voice configuration for ${userData.voicePreference}`);
-      }
-      console.log('🎙️ Selected voice config:', voiceConfig);
+      setCallStatus('connecting');
       
-      const selectedVoiceName = userData.voicePreference.charAt(0).toUpperCase() + userData.voicePreference.slice(1);
+      // Get selected voice or default to sarah
+      const selectedVoice = userData.voicePreference || 'sarah';
+      const voiceName = selectedVoice.charAt(0).toUpperCase() + selectedVoice.slice(1);
+      const voiceConfig = voiceConfigs[selectedVoice as keyof typeof voiceConfigs];
       
-      // Extract company name from domain or use a default
-      const companyName = userData.domain 
-        ? userData.domain.split('.')[0].charAt(0).toUpperCase() + userData.domain.split('.')[0].slice(1)
-        : "our company";
-      
-      // Format the instructions
-      const instructions = formatAgentInstructions(selectedVoiceName, companyName, scrapedContent || "");
-      
-      // Create assistant configuration
-      const config = {
-        name: `${selectedVoiceName} Assistant`,
-        voice: voiceConfig,
+      const assistantConfig = {
+        // Transcriber configuration
+        transcriber: {
+          provider: "deepgram",
+          model: "nova-3",
+          language: "en-US",
+          keywords: [userData.companyName || ""].filter(Boolean) // Help transcription pick up company name
+        },
+        
+        // Model configuration
         model: {
           provider: "openai",
-          model: "gpt-4",
+          model: "gpt-4o-mini",
           messages: [
             {
               role: "system",
-              content: `
-                ${instructions.role.description}
-
-                ${instructions.tone.description}
-
-                ${instructions.goal.description}
-
-                ${instructions.specifics.description}
-                ${instructions.specifics.content}
-
-                Guidelines:
-                ${instructions.guidelines.map(g => `- ${g}`).join('\n')}
-              `
+              content: formatAgentInstructions(voiceName, userData.companyName || "", scrapedContent || "")
             }
           ]
         },
-        firstMessage: `Hi, I'm ${selectedVoiceName} from ${companyName}! How can I help you today?`,
-        endCallMessage: "Goodbye, have a great day!",
-        transcriber: {
-          provider: "deepgram",
-          model: "nova-2",
-          language: "en"
-        },
+        
+        // Voice configuration
+        voice: voiceConfig,
+        
+        // Message configuration
+        firstMessage: `Hello! I'm ${voiceName}, your virtual assistant for ${userData.companyName || 'this company'}. How can I help you today?`,
         firstMessageMode: "assistant-speaks-first",
+        
+        // Turn detection and timing
+        startSpeakingPlan: {
+          waitSeconds: 0.4, // How long to wait after user stops speaking
+          smartEndpointingEnabled: true, // Use AI to detect when user is done
+          smartEndpointingPlan: {
+            provider: "livekit",
+            waitFunction: "(20 + 500 * sqrt(x) + 2500 * x^3 + 700 + 4000 * max(0, x-0.5)) / 2"
+          }
+        },
+        
+        stopSpeakingPlan: {
+          numWords: 2, // Stop after user says 2 words
+          voiceSeconds: 0.2, // Or after 0.2 seconds of user voice
+          backoffSeconds: 1 // Wait 1 second before resuming
+        },
+        
+        // Call settings
+        silenceTimeoutSeconds: 30,
+        maxDurationSeconds: 30, 
+        backgroundSound: "off",
+        backgroundDenoisingEnabled: false, // Filter background noise
+        recordingEnabled: true, // Record calls for analysis
+        interruptionsEnabled: true, // Allow user to interrupt
+        fillersEnabled: false, // Disable "um", "well" etc for faster responses
+        
+        // Analysis and monitoring
         clientMessages: [
           "conversation-update",
-          "function-call",
+          "function-call", 
           "hang",
-          "model-output", 
+          "model-output",
           "speech-update",
           "status-update",
-          "transfer-update",
           "transcript",
-          "tool-calls",
           "user-interrupted",
           "voice-input"
-        ],
-        silenceTimeoutSeconds: 30,
-        maxDurationSeconds: 600,
-        backgroundSound: "off",
-        backgroundDenoisingEnabled: false
+        ]
       };
 
-      console.log('Starting VAPI call with config:', config);
-      const result = await vapiClient.start(config);
-      console.log('✅ VAPI start result:', result);
-      setCallStatus('connecting');
+      await vapiClient.start(assistantConfig);
       
-    } catch (error: any) {
-      console.error('❌ Failed to start call:', error);
-      console.log('Error name:', error.name);
-      console.log('Error message:', error.message);
-      console.log('Error stack:', error.stack);
-      setError(error.message || 'Failed to start call');
+      setIsCallActive(true);
+    } catch (err) {
+      console.error('❌ Failed to start call:', err);
+      setError('Failed to start call: ' + (err as Error).message);
       setCallStatus('error');
     }
   };
 
   const stopCall = () => {
-    if (!vapiClient) return;
-    vapiClient.stop();
-    setIsCallActive(false);
+    if (vapiClient) {
+      vapiClient.stop();
+      setIsCallActive(false);
+      setCallStatus('disconnected');
+    }
   };
 
+  const handleToggleCall = () => {
+    if (isCallActive) {
+      stopCall();
+    } else {
+      startCall();
+    }
+  };
+
+  // Load SDK on mount
+  useEffect(() => {
+    loadVapiSDK();
+  }, []);
+
   return (
-    <div style={{
-      padding: '2rem',
-      maxWidth: '600px',
-      margin: '0 auto',
-      textAlign: 'center'
-    }}>
-      <h2 style={{ 
-        color: 'var(--color-purple-9)',
-        marginBottom: '1rem'
-      }}>
-        Voice Assistant Demo
-      </h2>
-      
-      <p style={{ 
-        color: 'var(--color-purple-7)',
-        marginBottom: '2rem'
-      }}>
-        Test your personalized voice assistant with {userData.voicePreference ? userData.voicePreference.charAt(0).toUpperCase() + userData.voicePreference.slice(1) : 'selected voice'}.
-      </p>
-
-      {/* Offline Mode Indicator */}
-      {__VAPI_OFFLINE__ && (
-        <div style={{
-          background: 'var(--color-purple-2)',
-          border: '1px solid var(--color-purple-4)',
-          borderRadius: '8px',
-          padding: '1rem',
-          marginBottom: '2rem',
-          color: 'var(--color-purple-8)'
-        }}>
-          🔧 <strong>Offline Mode</strong> - Using mock VAPI client
-        </div>
-      )}
-
-      {/* Error Display */}
-      {error && (
-        <div style={{
-          background: '#fee',
-          border: '1px solid #fcc',
-          borderRadius: '8px',
-          padding: '1rem',
-          marginBottom: '2rem',
-          color: '#c33'
-        }}>
-          ❌ {error}
-        </div>
-      )}
-
-      {/* Control Buttons */}
-      <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center' }}>
-        {!vapiClient ? (
-          <button
-            onClick={loadVapiSDK}
-            disabled={isLoading}
-            style={{
-              padding: '12px 24px',
-              backgroundColor: 'var(--color-purple-6)',
-              color: 'white',
-              border: 'none',
-              borderRadius: '8px',
-              fontSize: '1rem',
-              cursor: isLoading ? 'not-allowed' : 'pointer',
-              opacity: isLoading ? 0.6 : 1
-            }}
-          >
-            {isLoading ? '⏳ Loading SDK...' : '📞 Load Voice SDK'}
-          </button>
-        ) : (
-          <>
-            <button
-              onClick={startCall}
-              disabled={isCallActive}
-              style={{
-                padding: '12px 24px',
-                backgroundColor: isCallActive ? '#ccc' : '#22c55e',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                fontSize: '1rem',
-                cursor: isCallActive ? 'not-allowed' : 'pointer'
-              }}
-            >
-              {isCallActive ? '🔊 Call Active' : '🎤 Start Call'}
-            </button>
-            
-            <button
-              onClick={stopCall}
-              disabled={!isCallActive}
-              style={{
-                padding: '12px 24px',
-                backgroundColor: !isCallActive ? '#ccc' : '#ef4444',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                fontSize: '1rem',
-                cursor: !isCallActive ? 'not-allowed' : 'pointer'
-              }}
-            >
-              🛑 Stop Call
-            </button>
-          </>
-        )}
-      </div>
-
-      {/* Status Display */}
-      <div style={{
-        marginTop: '2rem',
-        padding: '1rem',
-        background: 'var(--color-purple-1)',
-        borderRadius: '8px',
-        border: '1px solid var(--color-purple-3)'
-      }}>
-        <h4 style={{ color: 'var(--color-purple-9)', margin: '0 0 0.5rem 0' }}>
-          Status
-        </h4>
-        <p style={{ color: 'var(--color-purple-7)', margin: 0 }}>
-          SDK: {vapiClient ? '✅ Loaded' : '⏳ Not loaded'} | 
-          Call: {isCallActive ? '🔊 Active' : '⏸️ Inactive'}
-        </p>
-      </div>
+    <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+      <VoiceWaveform
+        isCallActive={isCallActive}
+        volumeLevel={volumeLevel}
+        onToggleCall={handleToggleCall}
+        size={120}
+      />
     </div>
   );
 } 
