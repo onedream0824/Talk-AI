@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
+import { AgentDemoPanel } from '../AgentDemoPanel';
 
 const voiceOptions = [
   {
@@ -32,6 +33,7 @@ export default function VoiceDemoStep() {
   const [selectedVoice, setSelectedVoice] = useState(userData.voicePreference || '');
   const [playingVoice, setPlayingVoice] = useState<string | null>(null);
   const [loadingAudio, setLoadingAudio] = useState<string | null>(null);
+  const [showDemo, setShowDemo] = useState(false);
   const audioRefs = useRef<{ [key: string]: HTMLAudioElement }>({});
 
   // Initialize audio elements
@@ -108,12 +110,54 @@ export default function VoiceDemoStep() {
     }
   };
 
+  const handleTestVoice = () => {
+    if (selectedVoice) {
+      setShowDemo(true);
+    }
+  };
+
   const handleContinue = () => {
     if (selectedVoice) {
       nextStep();
       navigate('/pricing');
     }
   };
+
+  if (showDemo) {
+    return (
+      <div className="text-center">
+        <div style={{ marginBottom: 'var(--spacing-xl)' }}>
+          <h2>Test Your Voice Assistant</h2>
+          <p className="text-muted">
+            Try out your voice assistant with {voiceOptions.find(v => v.id === selectedVoice)?.name}'s voice and your website content.
+          </p>
+        </div>
+        
+        <AgentDemoPanel />
+        
+        <div style={{ 
+          marginTop: 'var(--spacing-xl)', 
+          display: 'flex', 
+          gap: 'var(--spacing-md)', 
+          justifyContent: 'center' 
+        }}>
+          <button
+            onClick={() => setShowDemo(false)}
+            className="btn btn-secondary"
+          >
+            ← Change Voice
+          </button>
+          <button
+            onClick={handleContinue}
+            className="btn btn-primary"
+            style={{ fontSize: 'var(--font-size-lg)', padding: 'var(--spacing-lg) var(--spacing-2xl)' }}
+          >
+            Continue to Pricing →
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="text-center">
@@ -176,14 +220,16 @@ export default function VoiceDemoStep() {
         ))}
       </div>
       
-      <button
-        onClick={handleContinue}
-        disabled={!selectedVoice}
-        className="btn btn-primary"
-        style={{ fontSize: 'var(--font-size-lg)', padding: 'var(--spacing-lg) var(--spacing-2xl)' }}
-      >
-        Continue with {selectedVoice ? voiceOptions.find(v => v.id === selectedVoice)?.name : 'Selected Voice'}
-      </button>
+      <div style={{ display: 'flex', gap: 'var(--spacing-md)', justifyContent: 'center' }}>
+        <button
+          onClick={handleTestVoice}
+          disabled={!selectedVoice}
+          className="btn btn-primary"
+          style={{ fontSize: 'var(--font-size-lg)', padding: 'var(--spacing-lg) var(--spacing-2xl)' }}
+        >
+          Test {selectedVoice ? voiceOptions.find(v => v.id === selectedVoice)?.name : 'Voice'} →
+        </button>
+      </div>
     </div>
   );
 } 
