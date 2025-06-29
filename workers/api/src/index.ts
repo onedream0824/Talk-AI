@@ -18,6 +18,10 @@ import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
 import { createVoiceAgent } from './handlers/createVoiceAgent';
 import { serveWidget } from './handlers/serveWidget';
+import { handleWidgetAnalytics } from './handlers/widgetAnalytics';
+import { handlePricing } from './handlers/pricing';
+import { handleStripeCheckout } from './handlers/stripeCheckout';
+import { handleStripeWebhook } from './handlers/stripeWebhook';
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -27,7 +31,7 @@ export default {
 		const corsHeaders = {
 			'Access-Control-Allow-Origin': '*',
 			'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-			'Access-Control-Allow-Headers': 'Content-Type',
+			'Access-Control-Allow-Headers': 'Content-Type, DNT',
 		};
 		
 		// Handle CORS preflight
@@ -40,6 +44,18 @@ export default {
 		// Widget serving endpoints
 		if (url.pathname === '/widget.js' || url.pathname === '/api/agent-config') {
 			const response = await serveWidget(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// Widget analytics endpoint
+		if (url.pathname === '/api/widget-analytics' && request.method === 'POST') {
+			const response = await handleWidgetAnalytics(request, env);
 			
 			// Add CORS headers to response
 			Object.entries(corsHeaders).forEach(([key, value]) => {
@@ -105,6 +121,33 @@ export default {
 			return response;
 		}
 		
+		if (url.pathname === '/api/price' && request.method === 'POST') {
+			const response = await handlePricing(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		if (url.pathname === '/api/stripe/checkout' && request.method === 'POST') {
+			const response = await handleStripeCheckout(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		if (url.pathname === '/api/stripe/webhook' && request.method === 'POST') {
+			// Webhooks don't need CORS headers (server-to-server communication)
+			return await handleStripeWebhook(request, env);
+		}
+		
 		// Health check endpoint
 		if (url.pathname === '/health' && request.method === 'GET') {
 			return new Response(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }), {
@@ -115,10 +158,21 @@ export default {
 			});
 		}
 		
+		// Debug endpoint for checking environment variables
+		if (url.pathname === '/api/debug-env') {
+			return Response.json({
+				hasVapiKey: !!env.VAPI_PROD_KEY,
+				vapiKeyLength: env.VAPI_PROD_KEY?.length || 0,
+				hasSupabaseUrl: !!env.SUPABASE_URL,
+				hasSupabaseKey: !!env.SUPABASE_SERVICE_KEY,
+				allEnvKeys: Object.keys(env)
+			});
+		}
+		
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, GET /health'
+			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /health'
 		}), {
 			status: 404,
 			headers: {

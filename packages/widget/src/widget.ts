@@ -1,190 +1,448 @@
-import Vapi from '@vapi-ai/web';
-import { WidgetConfig, WidgetState, WidgetAPI } from './types';
-import { detectConfigSources, mergeConfigs, validateConfig } from './config';
-import { WidgetDOM } from './dom';
+import type { WidgetConfig, WidgetOptions, WidgetAPI, VapiSession } from './types.js';
+import { parseConfig, logConfigSources } from './config.js';
+import { 
+  createWidgetButton, 
+  createWidgetModal, 
+  showModal, 
+  hideModal, 
+  updateStatus, 
+  toggleButtons 
+} from './dom.js';
+import { createVapiClient, VapiClient } from './vapi.js';
+import { createSpeechDetector, SpeechDetector } from './speech.js';
+import { createIframeBridge, IframeBridge, WIDGET_MESSAGES, sendWidgetEvent } from './iframe-bridge.js';
 
 /**
- * Main VapiWidget class - Core bootstrapping and configuration
+ * Main TalkAI Widget class
  */
-export class VapiWidget implements WidgetAPI {
+export class TalkAIWidget implements WidgetAPI {
   private config: WidgetConfig;
-  private state: WidgetState;
-  private dom: WidgetDOM;
-  private vapi: Vapi | null = null;
+  private button: HTMLButtonElement | null = null;
+  private modal: HTMLDivElement | null = null;
+  private vapiClient: VapiClient | null = null;
+  private speechDetector: SpeechDetector | null = null;
+  private iframeBridge: IframeBridge | null = null;
+  private isOpen: boolean = false;
 
-  constructor(config: WidgetConfig) {
-    this.config = validateConfig(config);
-    this.state = {
-      isOpen: false,
-      isConnected: false,
-      isLoading: false,
-      error: null,
-      callDuration: 0
-    };
+  private eventListeners: Map<string, Function[]> = new Map();
+
+  constructor(options?: WidgetOptions) {
+    console.log('TalkAI Widget: Constructor called with options:', options);
     
-    this.dom = new WidgetDOM(this.config);
-    this.initializeVapi();
-    this.setupEventListeners();
-    this.render();
+    // Parse configuration from all sources
+    const parsed = parseConfig(options);
+    
+    if (parsed.errors.length > 0) {
+      console.warn('TalkAI Widget configuration warnings:', parsed.errors);
+    }
+    
+    this.config = parsed.config;
+    console.log('TalkAI Widget: Final config:', this.config);
+    
+    // Log configuration sources in development
+    logConfigSources(parsed);
+    
+    // Initialize the widget asynchronously but don't wait for it
+    this.init().catch(error => {
+      console.error('TalkAI Widget: Initialization failed:', error);
+    });
+    
+    console.log('TalkAI Widget: Constructor completed, async init started');
   }
 
-  private initializeVapi(): void {
-    if (!this.config.vapiPublicKey) {
-      console.warn('VapiWidget: No VAPI public key provided. Widget will not function.');
+  /**
+   * Initialize the widget
+   */
+  private async init(): Promise<void> {
+    try {
+      console.log('TalkAI Widget: Starting initialization...');
+      
+      // Validate required configuration
+      if (!this.config.agentId) {
+        throw new Error('agentId is required to initialize TalkAI Widget');
+      }
+      console.log('TalkAI Widget: Config validation passed');
+
+      // Wait for DOM to be ready
+      if (document.readyState === 'loading') {
+        console.log('TalkAI Widget: Waiting for DOM to load...');
+        await new Promise(resolve => {
+          document.addEventListener('DOMContentLoaded', resolve);
+        });
+      }
+      console.log('TalkAI Widget: DOM ready');
+
+      // Create DOM elements
+      console.log('TalkAI Widget: Creating DOM elements...');
+      this.createElements();
+      console.log('TalkAI Widget: DOM elements created');
+      
+      // Initialize VAPI client
+      console.log('TalkAI Widget: Initializing VAPI client...');
+      this.vapiClient = createVapiClient(this.config);
+      await this.vapiClient.initialize();
+      console.log('TalkAI Widget: VAPI client initialized');
+      
+      // Initialize speech detection if supported
+      console.log('TalkAI Widget: Initializing speech detection...');
+      this.initializeSpeechDetection();
+      console.log('TalkAI Widget: Speech detection initialized');
+      
+      // Initialize iframe bridge if in iframe
+      console.log('TalkAI Widget: Initializing iframe bridge...');
+      this.initializeIframeBridge();
+      console.log('TalkAI Widget: Iframe bridge initialized');
+      
+      // Set up event listeners
+      console.log('TalkAI Widget: Setting up event listeners...');
+      this.setupEventListeners();
+      console.log('TalkAI Widget: Event listeners set up');
+      
+      this.emit('initialized');
+      
+      console.log('TalkAI Widget initialized successfully');
+    } catch (error) {
+      console.error('Failed to initialize TalkAI Widget:', error);
+      this.emit('error', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Create DOM elements
+   */
+  private createElements(): void {
+    // Create button
+    this.button = createWidgetButton(this.config);
+    document.body.appendChild(this.button);
+
+    // Create modal
+    this.modal = createWidgetModal(this.config);
+    document.body.appendChild(this.modal);
+
+    // Set up button click handler
+    this.button.addEventListener('click', () => {
+      this.toggle();
+    });
+
+    // Set up modal event handlers
+    this.setupModalEventHandlers();
+  }
+
+  /**
+   * Set up modal event handlers
+   */
+  private setupModalEventHandlers(): void {
+    if (!this.modal) return;
+
+    // Close button
+    const closeBtn = this.modal.querySelector('.talkai-widget-close');
+    if (closeBtn) {
+      closeBtn.addEventListener('click', () => {
+        this.close();
+      });
+    }
+
+    // Start conversation button
+    const startBtn = this.modal.querySelector('.talkai-widget-start-btn');
+    if (startBtn) {
+      startBtn.addEventListener('click', () => {
+        this.startConversation();
+      });
+    }
+
+    // Stop conversation button
+    const stopBtn = this.modal.querySelector('.talkai-widget-stop-btn');
+    if (stopBtn) {
+      stopBtn.addEventListener('click', () => {
+        this.stopConversation();
+      });
+    }
+
+    // Click outside to close
+    this.modal.addEventListener('click', (e) => {
+      if (e.target === this.modal) {
+        this.close();
+      }
+    });
+  }
+
+  /**
+   * Initialize speech detection
+   */
+  private initializeSpeechDetection(): void {
+    if (!SpeechDetector.isSupported()) {
+      console.log('Speech detection not supported in this browser');
       return;
     }
 
-    try {
-      this.vapi = new Vapi(this.config.vapiPublicKey);
-      this.setupVapiEventListeners();
-    } catch (error) {
-      console.error('VapiWidget: Failed to initialize VAPI:', error);
-      this.state.error = 'Failed to initialize voice service';
+    this.speechDetector = createSpeechDetector({
+      keywords: ['hey assistant', 'voice chat', 'start call', 'talk ai'],
+      language: this.config.locale,
+      confidenceThreshold: 0.7
+    });
+
+    if (this.speechDetector.initialize()) {
+      // Set up speech event listeners
+      this.speechDetector.on('keyword-detected', (data: any) => {
+        console.log('Keyword detected:', data.keyword);
+        this.emit('keyword-detected', data);
+        
+        // Auto-open widget and start conversation
+        if (!this.isOpen) {
+          this.open();
+        }
+        if (!this.isSessionActive()) {
+          this.startConversation();
+        }
+      });
+
+      this.speechDetector.on('error', (error: any) => {
+        console.warn('Speech detection error:', error);
+      });
+
+      // Start listening (optional - could be controlled by user preference)
+      // this.speechDetector.startListening();
     }
   }
 
-  private setupVapiEventListeners(): void {
-    if (!this.vapi) return;
+  /**
+   * Initialize iframe bridge
+   */
+  private initializeIframeBridge(): void {
+    if (!IframeBridge.isInIframe()) {
+      return;
+    }
 
-    this.vapi.on('call-start', () => {
-      console.log('VapiWidget: Call started');
-      this.state.isConnected = true;
-      this.state.isLoading = false;
-      this.updateUI();
+    this.iframeBridge = createIframeBridge({
+      allowedOrigins: ['*'], // TODO: Restrict to specific domains in production
+      enableLogging: process.env.NODE_ENV === 'development'
     });
 
-    this.vapi.on('call-end', () => {
-      console.log('VapiWidget: Call ended');
-      this.state.isConnected = false;
-      this.state.isLoading = false;
-      this.state.callDuration = 0;
-      this.updateUI();
+    this.iframeBridge.initialize();
+
+    // Set up iframe message handlers
+    this.iframeBridge.on(WIDGET_MESSAGES.UPDATE_CONFIG, (payload: any) => {
+      this.updateConfig(payload);
     });
 
-    this.vapi.on('error', (error) => {
-      console.error('VapiWidget: VAPI error:', error);
-      this.state.error = error.message || 'Voice service error';
-      this.state.isLoading = false;
-      this.updateUI();
+    this.iframeBridge.on(WIDGET_MESSAGES.GET_CONFIG, () => {
+      sendWidgetEvent(this.iframeBridge!, WIDGET_MESSAGES.GET_CONFIG + WIDGET_MESSAGES.RESPONSE_SUFFIX, this.config);
     });
 
-    this.vapi.on('speech-start', () => {
-      console.log('VapiWidget: Speech started');
-    });
-
-    this.vapi.on('speech-end', () => {
-      console.log('VapiWidget: Speech ended');
-    });
-
-    this.vapi.on('volume-level', (_volume) => {
-      // Could add visual feedback for volume levels
+    // Send ready message to parent
+    sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.WIDGET_READY, {
+      agentId: this.config.agentId,
+      version: '1.0.0'
     });
   }
 
+  /**
+   * Set up event listeners
+   */
   private setupEventListeners(): void {
-    const button = this.dom.getButton();
-    if (button) {
-      button.addEventListener('click', () => this.handleButtonClick());
-    }
+    if (!this.vapiClient) return;
+
+    // VAPI event listeners
+    this.vapiClient.on('session-started', () => {
+      this.updateUIForSessionStart();
+      this.emit('session-started');
+      
+      // Send iframe event
+      if (this.iframeBridge) {
+        sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.SESSION_START, {
+          sessionId: this.getCurrentSession()?.id
+        });
+      }
+    });
+
+    this.vapiClient.on('session-ended', () => {
+      this.updateUIForSessionEnd();
+      this.emit('session-ended');
+      
+      // Send iframe event
+      if (this.iframeBridge) {
+        sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.SESSION_END, {});
+      }
+    });
+
+    this.vapiClient.on('session-connected', (session: VapiSession) => {
+      this.updateUIForSessionConnected();
+      this.emit('session-connected', session);
+    });
+
+    this.vapiClient.on('session-disconnected', () => {
+      this.updateUIForSessionEnd();
+      this.emit('session-disconnected');
+    });
+
+    this.vapiClient.on('error', (error: any) => {
+      this.updateUIForError(error);
+      this.emit('error', error);
+    });
+
+    this.vapiClient.on('speech-start', () => {
+      this.updateUIForSpeechStart();
+      this.emit('speech-start');
+    });
+
+    this.vapiClient.on('speech-end', () => {
+      this.updateUIForSpeechEnd();
+      this.emit('speech-end');
+    });
+
+    this.vapiClient.on('volume-change', (volume: number) => {
+      this.emit('volume-change', volume);
+    });
+
+    this.vapiClient.on('transcript', (transcript: any) => {
+      this.emit('transcript', transcript);
+      
+      // Send iframe event
+      if (this.iframeBridge) {
+        sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.TRANSCRIPT, transcript);
+      }
+    });
+
+    this.vapiClient.on('reply', (reply: any) => {
+      this.emit('reply', reply);
+      
+      // Send iframe event
+      if (this.iframeBridge) {
+        sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.REPLY, reply);
+      }
+    });
+
+    this.vapiClient.on('message', (message: any) => {
+      this.emit('message', message);
+    });
+
+    // Keyboard event listeners
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.isOpen) {
+        this.close();
+      }
+    });
   }
 
-  private async handleButtonClick(): Promise<void> {
-    if (this.state.isLoading) return;
-
-    if (this.state.isConnected) {
-      await this.endCall();
-    } else {
-      await this.startCall();
-    }
+  /**
+   * Update UI for session start
+   */
+  private updateUIForSessionStart(): void {
+    if (!this.modal) return;
+    updateStatus(this.modal, 'Connecting...', '#f59e0b');
+    toggleButtons(this.modal, false);
   }
 
-  private async startCall(): Promise<void> {
-    if (!this.vapi || !this.config.agentId) {
-      console.error('VapiWidget: Cannot start call - missing VAPI instance or agent ID');
-      this.state.error = 'Voice service not available';
-      this.updateUI();
+  /**
+   * Update UI for session connected
+   */
+  private updateUIForSessionConnected(): void {
+    if (!this.modal) return;
+    updateStatus(this.modal, 'Connected - Listening', '#10b981');
+  }
+
+  /**
+   * Update UI for session end
+   */
+  private updateUIForSessionEnd(): void {
+    if (!this.modal) return;
+    updateStatus(this.modal, 'Ready to chat', '#10b981');
+    toggleButtons(this.modal, true);
+  }
+
+  /**
+   * Update UI for speech start
+   */
+  private updateUIForSpeechStart(): void {
+    if (!this.modal) return;
+    updateStatus(this.modal, 'Speaking...', '#3b82f6');
+  }
+
+  /**
+   * Update UI for speech end
+   */
+  private updateUIForSpeechEnd(): void {
+    if (!this.modal) return;
+    updateStatus(this.modal, 'Listening...', '#10b981');
+  }
+
+  /**
+   * Update UI for error
+   */
+  private updateUIForError(_error: any): void {
+    if (!this.modal) return;
+    updateStatus(this.modal, 'Connection error', '#ef4444');
+    toggleButtons(this.modal, true);
+  }
+
+  /**
+   * Start voice conversation
+   */
+  private async startConversation(): Promise<void> {
+    if (!this.vapiClient) {
+      console.error('VAPI client not initialized');
       return;
     }
 
     try {
-      this.state.isLoading = true;
-      this.state.error = null;
-      this.updateUI();
-
-      console.log('VapiWidget: Starting call with agent:', this.config.agentId);
-      
-      // Start call with the agent ID
-      await this.vapi.start(this.config.agentId);
-      
+      await this.vapiClient.startSession();
     } catch (error) {
-      console.error('VapiWidget: Failed to start call:', error);
-      this.state.error = 'Failed to start voice call';
-      this.state.isLoading = false;
-      this.updateUI();
+      console.error('Failed to start conversation:', error);
+      this.updateUIForError(error);
     }
   }
 
-  private async endCall(): Promise<void> {
-    if (!this.vapi) return;
+  /**
+   * Stop voice conversation
+   */
+  private async stopConversation(): Promise<void> {
+    if (!this.vapiClient) return;
 
     try {
-      console.log('VapiWidget: Ending call');
-      await this.vapi.stop();
+      await this.vapiClient.stopSession();
     } catch (error) {
-      console.error('VapiWidget: Failed to end call:', error);
+      console.error('Failed to stop conversation:', error);
     }
   }
 
-  private updateUI(): void {
-    const button = this.dom.getButton();
-    if (!button) return;
-
-    // Update button appearance based on state
-    if (this.state.isLoading) {
-      button.innerHTML = '⏳';
-      button.style.backgroundColor = '#ffa500';
-    } else if (this.state.isConnected) {
-      button.innerHTML = '📞';
-      button.style.backgroundColor = '#ff4444';
-    } else if (this.state.error) {
-      button.innerHTML = '❌';
-      button.style.backgroundColor = '#ff6666';
-      setTimeout(() => {
-        this.state.error = null;
-        this.updateUI();
-      }, 3000);
-    } else {
-      button.innerHTML = '🎤';
-      button.style.backgroundColor = this.config.color;
+  /**
+   * Open the widget modal
+   */
+  open(): void {
+    if (!this.modal || this.isOpen) return;
+    
+    showModal(this.modal);
+    this.isOpen = true;
+    this.emit('opened');
+    
+    // Send iframe event
+    if (this.iframeBridge) {
+      sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.WIDGET_OPENED, {});
     }
   }
 
-  private render(): void {
-    this.dom.render();
-    this.updateUI();
+  /**
+   * Close the widget modal
+   */
+  close(): void {
+    if (!this.modal || !this.isOpen) return;
+    
+    hideModal(this.modal);
+    this.isOpen = false;
+    this.emit('closed');
+    
+    // Send iframe event
+    if (this.iframeBridge) {
+      sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.WIDGET_CLOSED, {});
+    }
   }
 
   /**
-   * Open the widget
+   * Toggle the widget modal
    */
-  public open(): void {
-    this.state.isOpen = true;
-    this.dom.show();
-  }
-
-  /**
-   * Close the widget
-   */
-  public close(): void {
-    this.state.isOpen = false;
-    this.dom.hide();
-  }
-
-  /**
-   * Toggle widget open/close state
-   */
-  public toggle(): void {
-    if (this.state.isOpen) {
+  toggle(): void {
+    if (this.isOpen) {
       this.close();
     } else {
       this.open();
@@ -192,70 +450,171 @@ export class VapiWidget implements WidgetAPI {
   }
 
   /**
+   * Check if widget is open
+   */
+  isWidgetOpen(): boolean {
+    return this.isOpen;
+  }
+
+  /**
    * Update widget configuration
    */
-  public updateConfig(newConfig: Partial<WidgetConfig>): void {
+  updateConfig(newConfig: Partial<WidgetConfig>): void {
     this.config = { ...this.config, ...newConfig };
-    this.dom.updateConfig(this.config);
-    this.updateUI();
+    
+    // Re-apply styles if elements exist
+    if (this.button && this.modal) {
+      // Remove existing elements
+      this.button.remove();
+      this.modal.remove();
+      
+      // Recreate with new config
+      this.createElements();
+    }
+    
+    this.emit('config-updated', this.config);
   }
 
   /**
-   * Get current widget state
+   * Get current configuration
    */
-  public getState(): WidgetState {
-    return { ...this.state };
-  }
-
-  /**
-   * Get current widget configuration
-   */
-  public getConfig(): WidgetConfig {
+  getConfig(): WidgetConfig {
     return { ...this.config };
   }
 
   /**
-   * Destroy the widget and clean up
+   * Get current session
    */
-  public destroy(): void {
-    if (this.vapi && this.state.isConnected) {
-      this.vapi.stop();
+  getCurrentSession(): VapiSession | null {
+    return this.vapiClient?.getCurrentSession() || null;
+  }
+
+  /**
+   * Check if session is active
+   */
+  isSessionActive(): boolean {
+    return this.vapiClient?.isSessionActive() || false;
+  }
+
+  /**
+   * Start speech detection for keyword activation
+   */
+  startSpeechDetection(): boolean {
+    if (!this.speechDetector) {
+      console.warn('Speech detection not available');
+      return false;
     }
-    this.dom.destroy();
+
+    try {
+      this.speechDetector.startListening();
+      return true;
+    } catch (error) {
+      console.error('Failed to start speech detection:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Stop speech detection
+   */
+  stopSpeechDetection(): void {
+    if (this.speechDetector) {
+      this.speechDetector.stopListening();
+    }
+  }
+
+  /**
+   * Check if speech detection is active
+   */
+  isSpeechDetectionActive(): boolean {
+    return this.speechDetector?.isCurrentlyListening() || false;
+  }
+
+  /**
+   * Add event listener
+   */
+  on(event: string, callback: Function): void {
+    if (!this.eventListeners.has(event)) {
+      this.eventListeners.set(event, []);
+    }
+    this.eventListeners.get(event)!.push(callback);
+  }
+
+  /**
+   * Remove event listener
+   */
+  off(event: string, callback: Function): void {
+    const listeners = this.eventListeners.get(event);
+    if (listeners) {
+      const index = listeners.indexOf(callback);
+      if (index > -1) {
+        listeners.splice(index, 1);
+      }
+    }
+  }
+
+  /**
+   * Emit event to listeners
+   */
+  private emit(event: string, ...args: any[]): void {
+    const listeners = this.eventListeners.get(event);
+    if (listeners) {
+      listeners.forEach(callback => {
+        try {
+          callback(...args);
+        } catch (error) {
+          console.error(`Error in event listener for ${event}:`, error);
+        }
+      });
+    }
+  }
+
+  /**
+   * Destroy the widget and cleanup
+   */
+  destroy(): void {
+    // Stop any active session
+    if (this.vapiClient) {
+      this.vapiClient.destroy();
+    }
+
+    // Cleanup speech detection
+    if (this.speechDetector) {
+      this.speechDetector.destroy();
+      this.speechDetector = null;
+    }
+
+    // Cleanup iframe bridge
+    if (this.iframeBridge) {
+      this.iframeBridge.destroy();
+      this.iframeBridge = null;
+    }
+
+    // Remove DOM elements
+    if (this.button) {
+      this.button.remove();
+      this.button = null;
+    }
+
+    if (this.modal) {
+      this.modal.remove();
+      this.modal = null;
+    }
+
+    // Clear event listeners
+    this.eventListeners.clear();
+
+    // Reset state
+    this.isOpen = false;
+    this.vapiClient = null;
+
+    this.emit('destroyed');
   }
 }
 
-// Auto-initialize if configuration is detected
-export function initializeWidget(): VapiWidget | null {
-  try {
-    const sources = detectConfigSources();
-    console.log('VapiWidget: Detected config sources:', sources);
-
-    if (sources.length === 0) {
-      console.log('VapiWidget: No configuration detected, skipping auto-initialization');
-      return null;
-    }
-
-    const config = mergeConfigs(sources);
-    console.log('VapiWidget: Merged configuration:', config);
-
-    const widget = new VapiWidget(config);
-    
-    // Expose widget globally for external control
-    (window as any).VapiWidget = widget;
-    
-    return widget;
-  } catch (error) {
-    console.error('VapiWidget: Auto-initialization failed:', error);
-    return null;
-  }
-}
-
-// Auto-initialize when script loads
-if (typeof window !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initializeWidget);
-  } else {
-    initializeWidget();
-  }
+/**
+ * Create and initialize a TalkAI Widget
+ */
+export function createWidget(options?: WidgetOptions): TalkAIWidget {
+  return new TalkAIWidget(options);
 } 

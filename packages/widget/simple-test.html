@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkAI Widget Simple Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .test-container {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        button {
+            padding: 10px 16px;
+            margin: 5px;
+            border: none;
+            border-radius: 4px;
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 4px;
+            background: #f8f9fa;
+            border-left: 4px solid #007bff;
+        }
+        .error {
+            border-left-color: #dc3545;
+            background: #f8d7da;
+        }
+        .success {
+            border-left-color: #28a745;
+            background: #d4edda;
+        }
+    </style>
+</head>
+<body>
+    <div class="test-container">
+        <h1>TalkAI Widget Simple Test</h1>
+        
+        <div id="status" class="status">
+            Loading widget...
+        </div>
+        
+        <div>
+            <button onclick="testWidget()">Test Widget Object</button>
+            <button onclick="openWidget()">Open Widget</button>
+            <button onclick="checkConfig()">Check Config</button>
+        </div>
+        
+        <div id="logs"></div>
+    </div>
+
+    <!-- Load the widget with a test configuration -->
+    <script 
+        src="./dist/widget.js" 
+        data-agent-id="test-agent-123"
+        data-color="#007bff"
+        data-position="bottom-right">
+    </script>
+
+    <script>
+        function log(message, type = 'info') {
+            const logs = document.getElementById('logs');
+            const div = document.createElement('div');
+            div.className = `status ${type}`;
+            div.textContent = `${new Date().toLocaleTimeString()}: ${message}`;
+            logs.appendChild(div);
+            console.log(message);
+        }
+
+        function updateStatus(message, type = 'info') {
+            const status = document.getElementById('status');
+            status.textContent = message;
+            status.className = `status ${type}`;
+        }
+
+        function testWidget() {
+            if (window.TalkAIWidget) {
+                log('✅ Widget object exists', 'success');
+                log(`Methods available: ${Object.getOwnPropertyNames(Object.getPrototypeOf(window.TalkAIWidget)).join(', ')}`, 'info');
+            } else {
+                log('❌ Widget object not found', 'error');
+            }
+        }
+
+        function openWidget() {
+            try {
+                if (window.TalkAIWidget && typeof window.TalkAIWidget.open === 'function') {
+                    window.TalkAIWidget.open();
+                    log('✅ Widget.open() called successfully', 'success');
+                } else {
+                    log('❌ Widget.open() method not available', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error calling widget.open(): ${error.message}`, 'error');
+            }
+        }
+
+        function checkConfig() {
+            try {
+                if (window.TalkAIWidget && typeof window.TalkAIWidget.getConfig === 'function') {
+                    const config = window.TalkAIWidget.getConfig();
+                    log(`✅ Config: ${JSON.stringify(config, null, 2)}`, 'success');
+                } else {
+                    log('❌ Widget.getConfig() method not available', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error getting config: ${error.message}`, 'error');
+            }
+        }
+
+        // Wait for widget to initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(() => {
+                if (window.TalkAIWidget) {
+                    updateStatus('✅ Widget loaded successfully!', 'success');
+                    testWidget();
+                } else {
+                    updateStatus('❌ Widget failed to load', 'error');
+                }
+            }, 1000);
+        });
+
+        // Listen for widget events
+        if (window.TalkAIWidget) {
+            window.TalkAIWidget.on('analytics', (event) => {
+                log(`📊 Analytics event: ${event.type}`, 'info');
+            });
+        }
+    </script>
+</body>
+</html> 

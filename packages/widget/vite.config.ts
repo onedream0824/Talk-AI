@@ -4,8 +4,8 @@ import { resolve } from 'path';
 export default defineConfig({
   build: {
     lib: {
-      entry: resolve(__dirname, 'src/widget.ts'),
-      name: 'VapiWidget',
+      entry: resolve(__dirname, 'src/index.ts'),
+      name: 'TalkAIWidget',
       formats: ['es', 'umd'],
       fileName: (format) => `widget.${format === 'es' ? 'js' : 'umd.js'}`
     },
@@ -17,6 +17,12 @@ export default defineConfig({
     },
     sourcemap: true,
     minify: 'terser'
+  },
+  define: {
+    __VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0')
+  },
+  css: {
+    postcss: {}
   },
   test: {
     environment: 'jsdom',

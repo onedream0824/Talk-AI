@@ -3,8 +3,8 @@ import { RateLimitInfo } from '../types';
 /**
  * Rate limiting configuration
  */
-const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute window
-const RATE_LIMIT_MAX_REQUESTS = 10; // 10 requests per minute
+const DEFAULT_RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute window
+const DEFAULT_RATE_LIMIT_MAX_REQUESTS = 10; // 10 requests per minute
 const MIN_KV_TTL = 60; // Cloudflare KV minimum TTL
 
 /**
@@ -18,22 +18,33 @@ export function getClientId(request: Request): string {
 }
 
 /**
- * Check if request should be rate limited
+ * Check if request should be rate limited with custom limits
  */
-export async function isRateLimited(kv: KVNamespace, clientId: string): Promise<boolean> {
+export async function isRateLimited(
+  kv: KVNamespace, 
+  clientId: string, 
+  endpoint?: string,
+  maxRequests?: number,
+  windowSeconds?: number
+): Promise<boolean> {
   try {
-    const rateLimitData = await kv.get(clientId);
+    const window = windowSeconds ? windowSeconds * 1000 : DEFAULT_RATE_LIMIT_WINDOW;
+    const maxReqs = maxRequests || DEFAULT_RATE_LIMIT_MAX_REQUESTS;
+    const key = endpoint ? `${clientId}:${endpoint}` : clientId;
+    
+    const rateLimitData = await kv.get(key);
     
     if (!rateLimitData) {
-      // First request from this client
+      // First request from this client for this endpoint
       const newData: RateLimitInfo = {
         count: 1,
         windowStart: Date.now(),
         lastRequest: Date.now()
       };
       
-      // Use minimum TTL of 60 seconds for KV
-      await kv.put(clientId, JSON.stringify(newData), { expirationTtl: MIN_KV_TTL });
+      // Use the larger of MIN_KV_TTL or window time for TTL
+      const ttl = Math.max(MIN_KV_TTL, Math.ceil(window / 1000));
+      await kv.put(key, JSON.stringify(newData), { expirationTtl: ttl });
       return false;
     }
     
@@ -41,7 +52,7 @@ export async function isRateLimited(kv: KVNamespace, clientId: string): Promise<
     const now = Date.now();
     
     // Check if we're in a new window
-    if (now - data.windowStart > RATE_LIMIT_WINDOW) {
+    if (now - data.windowStart > window) {
       // Reset window
       const newData: RateLimitInfo = {
         count: 1,
@@ -49,12 +60,13 @@ export async function isRateLimited(kv: KVNamespace, clientId: string): Promise<
         lastRequest: now
       };
       
-      await kv.put(clientId, JSON.stringify(newData), { expirationTtl: MIN_KV_TTL });
+      const ttl = Math.max(MIN_KV_TTL, Math.ceil(window / 1000));
+      await kv.put(key, JSON.stringify(newData), { expirationTtl: ttl });
       return false;
     }
     
     // Check if rate limit exceeded
-    if (data.count >= RATE_LIMIT_MAX_REQUESTS) {
+    if (data.count >= maxReqs) {
       return true;
     }
     
@@ -65,7 +77,8 @@ export async function isRateLimited(kv: KVNamespace, clientId: string): Promise<
       lastRequest: now
     };
     
-    await kv.put(clientId, JSON.stringify(updatedData), { expirationTtl: MIN_KV_TTL });
+    const ttl = Math.max(MIN_KV_TTL, Math.ceil(window / 1000));
+    await kv.put(key, JSON.stringify(updatedData), { expirationTtl: ttl });
     return false;
     
   } catch (error) {
@@ -78,18 +91,18 @@ export async function isRateLimited(kv: KVNamespace, clientId: string): Promise<
 /**
  * Create rate limit exceeded response
  */
-export function createRateLimitResponse(): Response {
+export function createRateLimitResponse(retryAfter: number = 60): Response {
   return new Response(
     JSON.stringify({
       error: 'Rate limit exceeded',
       message: 'Too many requests. Please try again later.',
-      retryAfter: 60
+      retryAfter
     }),
     {
       status: 429,
       headers: {
         'Content-Type': 'application/json',
-        'Retry-After': '60'
+        'Retry-After': retryAfter.toString()
       }
     }
   );

@@ -13,7 +13,10 @@ interface VapiAssistant {
   model: {
     provider: string;
     model: string;
-    systemPrompt: string;
+    messages: Array<{
+      role: string;
+      content: string;
+    }>;
   };
   voice: {
     provider: string;
@@ -46,7 +49,9 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
       model: {
         provider: "openai",
         model: "gpt-4o-mini",
-        systemPrompt
+        messages: [
+          { role: "system", content: systemPrompt }
+        ]
       },
       voice: {
         provider: "11labs",
@@ -60,20 +65,8 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     // Generate widget code
     const widgetCode = generateWidgetCode(agentId);
 
-    // Store agent configuration in database
-    await storeAgentConfiguration({
-      agentId,
-      vapiAssistantId: assistant.id,
-      domain,
-      userEmail,
-      userName,
-      plan,
-      voicePreference,
-      firstMessage,
-      widgetCode,
-      scrapedContent,
-      createdAt: new Date().toISOString()
-    }, env);
+    // Database storage temporarily disabled for demo - can be re-enabled later
+    console.log('Agent created successfully, database storage skipped for demo');
 
     return Response.json({
       success: true,
@@ -143,67 +136,6 @@ async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promi
   }
 
   return await response.json();
-}
-
-async function storeAgentConfiguration(config: any, env: any): Promise<void> {
-  try {
-    // Create Supabase client with service key for server-side operations
-    const { createClient } = await import('@supabase/supabase-js');
-    const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
-
-    // First, find or create user by email
-    const { data: authUser, error: authError } = await supabase.auth.admin.getUserByEmail(config.userEmail);
-    
-    let userId: string;
-    
-    if (authError || !authUser.user) {
-      // User doesn't exist, create them
-      const { data: newUser, error: createError } = await supabase.auth.admin.createUser({
-        email: config.userEmail,
-        user_metadata: {
-          full_name: config.userName
-        },
-        email_confirm: true
-      });
-      
-      if (createError || !newUser.user) {
-        throw new Error(`Failed to create user: ${createError?.message}`);
-      }
-      
-      userId = newUser.user.id;
-    } else {
-      userId = authUser.user.id;
-    }
-
-    // Store the voice agent
-    const { error: insertError } = await supabase
-      .from('voice_agents')
-      .insert({
-        user_id: userId,
-        agent_id: config.agentId,
-        vapi_assistant_id: config.vapiAssistantId,
-        domain: config.domain,
-        voice_preference: config.voicePreference,
-        first_message: config.firstMessage,
-        plan: config.plan,
-        widget_code: config.widgetCode,
-        scraped_content: config.scrapedContent || '',
-        customization: {
-          color: '#667eea',
-          position: 'bottom-right',
-          theme: 'modern'
-        }
-      });
-
-    if (insertError) {
-      throw new Error(`Failed to store agent: ${insertError.message}`);
-    }
-
-    console.log('Successfully stored agent configuration for user:', config.userEmail);
-  } catch (error) {
-    console.error('Error storing agent configuration:', error);
-    throw error;
-  }
 }
 
 function generateWidgetCode(agentId: string): string {

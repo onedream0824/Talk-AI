@@ -124,4 +124,84 @@ BEGIN
   WHERE va.user_id = user_uuid
   ORDER BY va.updated_at DESC;
 END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Function to insert voice agent directly (for demo/development)
+-- This bypasses normal auth flow and creates temporary users
+CREATE OR REPLACE FUNCTION insert_voice_agent_direct(
+  p_user_id UUID,
+  p_agent_id TEXT,
+  p_vapi_assistant_id TEXT,
+  p_domain TEXT,
+  p_voice_preference TEXT,
+  p_first_message TEXT,
+  p_plan TEXT,
+  p_widget_code TEXT,
+  p_scraped_content TEXT,
+  p_user_email TEXT,
+  p_user_name TEXT
+) RETURNS UUID AS $$
+DECLARE
+  agent_uuid UUID;
+BEGIN
+  -- First, try to create a temporary auth user record
+  -- This is a simplified approach for demo purposes
+  BEGIN
+    INSERT INTO auth.users (
+      id,
+      email,
+      email_confirmed_at,
+      created_at,
+      updated_at,
+      raw_user_meta_data
+    ) VALUES (
+      p_user_id,
+      p_user_email,
+      NOW(),
+      NOW(),
+      NOW(),
+      jsonb_build_object('full_name', p_user_name)
+    ) ON CONFLICT (email) DO NOTHING;
+  EXCEPTION WHEN OTHERS THEN
+    -- If auth.users insertion fails, continue with temp user approach
+    NULL;
+  END;
+
+  -- Create user profile
+  INSERT INTO user_profiles (id, email, full_name)
+  VALUES (p_user_id, p_user_email, p_user_name)
+  ON CONFLICT (id) DO UPDATE SET
+    email = EXCLUDED.email,
+    full_name = EXCLUDED.full_name,
+    updated_at = NOW();
+
+  -- Insert voice agent
+  INSERT INTO voice_agents (
+    user_id,
+    agent_id,
+    vapi_assistant_id,
+    domain,
+    voice_preference,
+    first_message,
+    plan,
+    status,
+    widget_code,
+    scraped_content,
+    customization
+  ) VALUES (
+    p_user_id,
+    p_agent_id,
+    p_vapi_assistant_id,
+    p_domain,
+    p_voice_preference,
+    p_first_message,
+    p_plan,
+    'active',
+    p_widget_code,
+    p_scraped_content,
+    jsonb_build_object('color', '#667eea', 'position', 'bottom-right', 'theme', 'modern')
+  ) RETURNING id INTO agent_uuid;
+
+  RETURN agent_uuid;
+END;
 $$ LANGUAGE plpgsql SECURITY DEFINER; 

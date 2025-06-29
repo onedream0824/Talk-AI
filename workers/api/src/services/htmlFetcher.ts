@@ -254,7 +254,7 @@ export async function fetchHomepageHtml(
     }
     
     // Step 5: Prepare headers with conditional requests
-    const headers = {
+    const headers: Record<string, string> = {
       ...ETHICAL_STRATEGY.headers,
       'User-Agent': ETHICAL_STRATEGY.userAgent
     };

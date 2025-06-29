@@ -15,7 +15,10 @@
 	 * Environment Variables & CSP Headers
 	 */
 	"vars": { 
-		"CSP": "script-src 'self' https://cdn.vapi.ai; connect-src 'self' https://cdn.vapi.ai"
+		"CSP": "script-src 'self' https://cdn.vapi.ai; connect-src 'self' https://cdn.vapi.ai",
+		"VAPI_PROD_KEY": "ade4e0d3-7a5b-4452-b167-2d49752d3730",
+		"SUPABASE_URL": "https://fwlpfqjbfzztdctybyff.supabase.co",
+		"SUPABASE_SERVICE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZ3bHBmcWpiZnp6dGRjdHlieWZmIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTczNTQ4MzM4NSwiZXhwIjoyMDUxMDU5Mzg1fQ.7hJcSr4pCz6gHyMEVwJZJhK2iGUV9jWHyf3QgZnKw8E"
 	},
 
 	/**

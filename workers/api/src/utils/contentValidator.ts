@@ -14,23 +14,13 @@ export function estimateTokenCount(text: string): number {
  * Extract title from HTML content or cleaned text
  */
 export function extractTitle(content: string): string | null {
-  // First try to extract from HTML title tag
+  // Only try to extract from HTML title tag
   const titleMatch = content.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   if (titleMatch) {
     return titleMatch[1].trim();
   }
   
-  // If no title tag found, try to extract from cleaned text
-  // Look for the first line that looks like a title (usually the first meaningful line)
-  const lines = content.split('\n').map(line => line.trim()).filter(line => line.length > 0);
-  if (lines.length > 0) {
-    const firstLine = lines[0];
-    // Return first line if it's not too long (likely a title) and not too short
-    if (firstLine.length > 3 && firstLine.length < 100) {
-      return firstLine;
-    }
-  }
-  
+  // Return null if no title tag found
   return null;
 }
 
@@ -65,16 +55,15 @@ export function validateContent(html: string): ContentValidation {
     };
   }
   
-  // For now, skip title validation since scraped content might not have clear titles
-  // We'll use the domain as fallback title in the AI processing
-  // if (!title) {
-  //   return {
-  //     isValid: false,
-  //     tokenCount,
-  //     title,
-  //     error: 'content_too_sparse'
-  //   };
-  // }
+  // Check if title exists
+  if (!title) {
+    return {
+      isValid: false,
+      tokenCount,
+      title,
+      error: 'content_too_sparse'
+    };
+  }
   
   return {
     isValid: true,

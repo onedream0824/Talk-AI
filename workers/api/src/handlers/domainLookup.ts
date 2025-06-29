@@ -22,10 +22,12 @@ export async function handleDomainLookup(request: Request, env: Env): Promise<Re
       return createErrorResponse('Domain parameter is required', 400);
     }
     
-    // Rate limiting check
-    const clientId = getClientId(request);
-    if (await isRateLimited(env.CACHE, clientId)) {
-      return createRateLimitResponse();
+    // Rate limiting check - only if CACHE is available
+    if (env.CACHE) {
+      const clientId = getClientId(request);
+      if (await isRateLimited(env.CACHE, clientId)) {
+        return createRateLimitResponse();
+      }
     }
     
     // Validate domain first - return 400 for invalid domains
@@ -36,18 +38,22 @@ export async function handleDomainLookup(request: Request, env: Env): Promise<Re
       return createErrorResponse(validationResult.error || 'Invalid domain format', 400);
     }
     
-    // Check cache after validation
+    // Check cache after validation - only if CACHE is available
+    let cachedResult = null;
     const cacheKey = `${CACHE_PREFIX}${domain.toLowerCase()}`;
-    const cachedResult = await env.CACHE.get(cacheKey);
     
-    if (cachedResult) {
-      console.log(`Cache hit for domain: ${domain}`);
-      return new Response(cachedResult, {
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Cache': 'HIT',
-        },
-      });
+    if (env.CACHE) {
+      cachedResult = await env.CACHE.get(cacheKey);
+      
+      if (cachedResult) {
+        console.log(`Cache hit for domain: ${domain}`);
+        return new Response(cachedResult, {
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Cache': 'HIT',
+          },
+        });
+      }
     }
     
     // Fetch traffic data
@@ -81,15 +87,17 @@ export async function handleDomainLookup(request: Request, env: Env): Promise<Re
     
     const responseJson = JSON.stringify(response);
     
-    // Cache the result
-    try {
-      await env.CACHE.put(cacheKey, responseJson, {
-        expirationTtl: CACHE_TTL,
-      });
-      console.log(`Cached result for domain: ${domain}`);
-    } catch (error) {
-      console.error('Failed to cache result:', error);
-      // Continue without caching
+    // Cache the result - only if CACHE is available
+    if (env.CACHE) {
+      try {
+        await env.CACHE.put(cacheKey, responseJson, {
+          expirationTtl: CACHE_TTL,
+        });
+        console.log(`Cached result for domain: ${domain}`);
+      } catch (error) {
+        console.error('Failed to cache result:', error);
+        // Continue without caching
+      }
     }
     
     return new Response(responseJson, {

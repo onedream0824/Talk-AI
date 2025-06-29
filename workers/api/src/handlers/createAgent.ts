@@ -134,7 +134,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       });
     }
 
-    const schemaData = await generateResponse.json();
+    const schemaData: any = await generateResponse.json();
     const newSchemaHash = await hashContent(JSON.stringify(schemaData));
 
     // Check for existing assistant
@@ -197,26 +197,64 @@ export async function createAgent(request: Request, env: any): Promise<Response>
         });
       }
 
-      const vapiResult = await vapiResponse.json();
+      const vapiResult: any = await vapiResponse.json();
       assistantId = vapiResult.id;
 
-    } else if (existingAssistant.schema_hash !== newSchemaHash && !regenerate) {
-      // UPDATE flow
+      // Store in database
+      const { error: insertError } = await supabase
+        .from('assistants')
+        .insert({
+          site_id: siteId,
+          assistant_id: assistantId,
+          schema: schemaData,
+          schema_hash: newSchemaHash,
+          first_message: schemaData.firstMessage,
+          system_prompt: schemaData.systemMessage || schemaData.instructions,
+          voice_preference: voicePreference,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        });
+
+      if (insertError) {
+        console.error('Database insert error:', insertError);
+        return new Response(JSON.stringify({ error: 'database_error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+    } else if (existingAssistant && existingAssistant.schema_hash !== newSchemaHash) {
+      // UPDATE flow - schema has changed
       assistantId = existingAssistant.assistant_id;
 
+      // Update VAPI assistant
       const updateConfig = {
+        name: `${site.company_name || site.domain} Assistant`,
         firstMessage: schemaData.firstMessage,
         model: {
+          provider: 'openai',
+          model: 'gpt-4',
           messages: [
             {
               role: 'system',
               content: schemaData.systemMessage || schemaData.instructions
             }
-          ]
+          ],
+          temperature: 0.7,
+          maxTokens: 1000
+        },
+        voice: {
+          provider: 'elevenlabs',
+          voiceId: mapVoicePreference(voicePreference)
+        },
+        transcriber: {
+          provider: 'deepgram',
+          model: 'nova-2',
+          language: 'en-US'
         }
       };
 
-      const vapiResponse = await fetch(`https://api.vapi.ai/assistant/${assistantId}`, {
+      const vapiUpdateResponse = await fetch(`https://api.vapi.ai/assistant/${assistantId}`, {
         method: 'PATCH',
         headers: {
           'Authorization': `Bearer ${env.VAPI_PRIVATE_KEY}`,
@@ -225,130 +263,74 @@ export async function createAgent(request: Request, env: any): Promise<Response>
         body: JSON.stringify(updateConfig)
       });
 
-      if (!vapiResponse.ok) {
-        return new Response(JSON.stringify({ error: 'vapi_error' }), {
+      if (!vapiUpdateResponse.ok) {
+        const vapiError = await vapiUpdateResponse.text();
+        console.error('VAPI update failed:', vapiError);
+        return new Response(JSON.stringify({ error: 'vapi_update_error' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Update database
+      const { error: updateError } = await supabase
+        .from('assistants')
+        .update({
+          schema: schemaData,
+          schema_hash: newSchemaHash,
+          first_message: schemaData.firstMessage,
+          system_prompt: schemaData.systemMessage || schemaData.instructions,
+          voice_preference: voicePreference,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', existingAssistant.id);
+
+      if (updateError) {
+        console.error('Database update error:', updateError);
+        return new Response(JSON.stringify({ error: 'database_update_error' }), {
           status: 500,
           headers: { 'Content-Type': 'application/json' }
         });
       }
 
     } else {
-      // No changes needed
-      return new Response(JSON.stringify({ 
-        error: 'already_up_to_date',
-        assistantId: existingAssistant.assistant_id 
-      }), {
-        status: 409,
-        headers: { 'Content-Type': 'application/json' }
-      });
+      // NO CHANGE - use existing assistant
+      assistantId = existingAssistant.assistant_id;
     }
 
-    // Persist/Update in database
-    try {
-      if (isCreate || !existingAssistant) {
-        const { error: dbError } = await supabase
-          .from('assistants')
-          .insert({
-            site_id: siteId,
-            assistant_id: assistantId,
-            schema_hash: newSchemaHash,
-            status: 'active'
-          });
-
-        if (dbError) {
-          // Rollback: delete VAPI assistant if DB write fails
-          if (isCreate) {
-            await fetch(`https://api.vapi.ai/assistant/${assistantId}`, {
-              method: 'DELETE',
-              headers: {
-                'Authorization': `Bearer ${env.VAPI_PRIVATE_KEY}`
-              }
-            });
-          }
-          throw dbError;
-        }
-      } else {
-        const { error: dbError } = await supabase
-          .from('assistants')
-          .update({
-            schema_hash: newSchemaHash,
-            updated_at: new Date().toISOString(),
-            status: 'active'
-          })
-          .eq('id', existingAssistant.id);
-
-        if (dbError) throw dbError;
+    // Create assistant configuration for response
+    const assistantConfig = {
+      id: assistantId,
+      name: `${site.company_name || site.domain} Assistant`,
+      firstMessage: schemaData.firstMessage,
+      model: {
+        provider: 'openai',
+        model: 'gpt-4',
+        systemPrompt: schemaData.systemMessage || schemaData.instructions
+      },
+      voice: {
+        provider: 'elevenlabs',
+        voiceId: mapVoicePreference(voicePreference)
       }
+    };
 
-      // Log audit event (simplified for MVP)
-      console.log(`Assistant ${isCreate ? 'created' : 'updated'}: ${assistantId} for site ${siteId} by user ${user.id}`);
+    // Generate widget code
+    const widgetCode = generateWidgetCode(assistantId);
 
-      // Create system prompt based on scraped content
-      const systemPrompt = generateSystemPrompt(domain, scrapedContent);
-      
-      // Generate first message based on domain
-      const firstMessage = generateFirstMessage(domain);
-      
-      // Map voice preference to VAPI voice ID
-      const voiceId = mapVoicePreference(voicePreference);
+    // Create final response
+    const response = {
+      success: true,
+      assistantId,
+      widgetCode,
+      assistant: assistantConfig,
+      isCreate,
+      schemaChanged: existingAssistant ? existingAssistant.schema_hash !== newSchemaHash : true
+    };
 
-      // Create VAPI assistant
-      const assistant = await createVapiAssistant({
-        name: `${domain} Voice Assistant`,
-        firstMessage,
-        model: {
-          provider: "openai",
-          model: "gpt-4o-mini",
-          systemPrompt
-        },
-        voice: {
-          provider: "11labs",
-          voiceId
-        }
-      }, env.VAPI_API_KEY);
-
-      // Generate unique agent ID for customer
-      const agentId = `agent_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
-
-      // Store agent configuration in database (you'll need to implement this)
-      await storeAgentConfiguration({
-        agentId,
-        vapiAssistantId: assistant.id,
-        domain,
-        userEmail,
-        userName,
-        plan,
-        voicePreference,
-        createdAt: new Date().toISOString()
-      }, env.DB);
-
-      return new Response(JSON.stringify({ 
-        success: true,
-        assistantId,
-        action: isCreate ? 'created' : 'updated',
-        agentId,
-        widgetCode: generateWidgetCode(agentId)
-      }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      });
-
-    } catch (dbError) {
-      console.error('Database error:', dbError);
-      
-      // Mark as error if assistant was created but DB failed
-      if (!isCreate && existingAssistant) {
-        await supabase
-          .from('assistants')
-          .update({ status: 'error' })
-          .eq('id', existingAssistant.id);
-      }
-
-      return new Response(JSON.stringify({ error: 'database_error' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
+    return new Response(JSON.stringify(response), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
 
   } catch (error) {
     console.error('Create agent error:', error);
@@ -403,31 +385,12 @@ async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promi
   });
 
   if (!response.ok) {
-    throw new Error(`VAPI API error: ${response.status}`);
+    const error = await response.text();
+    throw new Error(`VAPI assistant creation failed: ${error}`);
   }
 
-  return await response.json();
-}
-
-async function storeAgentConfiguration(config: any, db: any): Promise<void> {
-  // This would store in your database (D1, Supabase, etc.)
-  // For now, we'll just log it
-  console.log('Would store agent config:', config);
-  
-  // Example D1 SQL:
-  // await db.prepare(`
-  //   INSERT INTO agents (agent_id, vapi_assistant_id, domain, user_email, user_name, plan, voice_preference, created_at)
-  //   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  // `).bind(
-  //   config.agentId,
-  //   config.vapiAssistantId,
-  //   config.domain,
-  //   config.userEmail,
-  //   config.userName,
-  //   config.plan,
-  //   config.voicePreference,
-  //   config.createdAt
-  // ).run();
+  const result: any = await response.json();
+  return { id: result.id };
 }
 
 function generateWidgetCode(agentId: string): string {

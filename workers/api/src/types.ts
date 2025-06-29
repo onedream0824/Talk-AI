@@ -94,13 +94,68 @@ export interface ConversationFlow {
   }>;
 }
 
+// Pricing Engine Types
+export interface PricingRequest {
+  domain: string;
+  voicePreset: 'standard' | 'neural' | 'premium';
+}
+
+export interface PricingResponse {
+  domain: string;
+  monthlyVisits: number;
+  tier: 'starter' | 'growth' | 'scale';
+  voicePreset: 'standard' | 'neural' | 'premium';
+  basePrice: number;
+  finalPrice: number;
+  multiplier: number;
+  priceJWT: string;
+}
+
+export interface PricingTier {
+  name: 'starter' | 'growth' | 'scale';
+  minVisits: number;
+  maxVisits: number;
+  basePrice: number; // in cents
+}
+
+export interface VoicePresetMultiplier {
+  standard: number;
+  neural: number;
+  premium: number;
+}
+
+// Stripe-related types
+export interface StripeCheckoutRequest {
+  priceToken: string;
+}
+
+export interface StripeCheckoutResponse {
+  sessionUrl: string;
+  sessionId: string;
+}
+
+export interface PricePayload {
+  domain: string;
+  amount: number; // in cents
+  currency: string;
+  vapiPlanId: string;
+  siteId: string;
+  tier: string;
+  voicePreset: string;
+  exp: number; // expiration timestamp
+}
+
 // Cloudflare Worker environment bindings
 export interface Env {
   CACHE?: KVNamespace;
   VAPI_PROD_KEY?: string;
-  STRIPE_KEY?: string;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_KEY?: string; // Keep for backward compatibility
   SUPABASE_URL?: string;
   SUPABASE_SERVICE_KEY?: string;
   OPENAI_KEY?: string;
   OPENAI_API_KEY?: string;
+  JWT_SECRET?: string;
+  PROVISION_QUEUE?: Queue;
 } 

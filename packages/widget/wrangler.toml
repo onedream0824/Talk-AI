@@ -1,0 +1,33 @@
+name = "talkai-widget"
+compatibility_date = "2024-01-01"
+
+[env.production]
+name = "talkai-widget"
+
+# Pages configuration
+pages_build_output_dir = "dist"
+
+# Custom headers for CDN
+[[env.production.rules]]
+type = "header"
+src = "*.js"
+headers = { "Cache-Control" = "public, max-age=31536000, immutable" }
+
+[[env.production.rules]]
+type = "header"
+src = "*.map"
+headers = { "Cache-Control" = "public, max-age=31536000, immutable" }
+
+[[env.production.rules]]
+type = "header"
+src = "*.json"
+headers = { "Cache-Control" = "public, max-age=86400" }
+
+[[env.production.rules]]
+type = "header"
+src = "*"
+headers = { 
+  "Access-Control-Allow-Origin" = "*",
+  "Access-Control-Allow-Methods" = "GET, HEAD, OPTIONS",
+  "Access-Control-Allow-Headers" = "Content-Type"
+} 

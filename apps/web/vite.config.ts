@@ -12,18 +12,18 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: 'https://api.jonas-470.workers.dev',
+        target: 'http://localhost:8787',
         changeOrigin: true,
-        secure: true,
+        secure: false,
       }
     }
   },
   preview: {
     proxy: {
       '/api': {
-        target: 'https://api.jonas-470.workers.dev',
+        target: 'http://localhost:8787',
         changeOrigin: true,
-        secure: true,
+        secure: false,
       }
     }
   },

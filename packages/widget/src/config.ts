@@ -1,170 +1,231 @@
-import type { WidgetConfig, ConfigSource } from './types';
-import { DEFAULT_CONFIG } from './types';
+import type { WidgetConfig, WidgetOptions, ParsedConfig, ConfigSource } from './types.js';
 
 /**
- * Detect configuration sources from various methods
+ * Default widget configuration
  */
-export function detectConfigSources(): ConfigSource[] {
-  const sources: ConfigSource[] = [];
+const DEFAULT_CONFIG: WidgetConfig = {
+  agentId: '',
+  color: '#007bff',
+  position: 'bottom-right',
+  locale: 'en',
+  theme: 'auto',
+  radius: 12,
+  zIndex: 999999,
+  apiUrl: 'https://api.vapi.ai',
+  analyticsUrl: '/api/widget-analytics'
+};
 
-  // 1. Script tag configuration (highest priority)
-  const scriptElements = document.querySelectorAll('script[data-agent]');
-  scriptElements.forEach((script) => {
-    const config = parseScriptConfig(script as HTMLScriptElement);
+/**
+ * Parse JSON safely with error handling
+ */
+function parseJSON(value: string): any {
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Get configuration from script tag data attributes
+ */
+function getScriptConfig(): Partial<WidgetConfig> | null {
+  const scripts = document.querySelectorAll('script[src*="widget"]');
+  
+  for (const script of scripts) {
+    const config: Partial<WidgetConfig> = {};
+    
+    // Check for agentId
+    const agentId = script.getAttribute('data-agent') || script.getAttribute('data-agent-id');
+    if (agentId) config.agentId = agentId;
+    
+    // Check for other data attributes
+    const color = script.getAttribute('data-color') || script.getAttribute('data-primary');
+    if (color) config.color = color;
+    
+    const position = script.getAttribute('data-position');
+    if (position) config.position = position as any;
+    
+    const logoUrl = script.getAttribute('data-logo') || script.getAttribute('data-logo-url');
+    if (logoUrl) config.logoUrl = logoUrl;
+    
+    const locale = script.getAttribute('data-locale') || script.getAttribute('data-language');
+    if (locale) config.locale = locale;
+    
+    const theme = script.getAttribute('data-theme');
+    if (theme) config.theme = theme as any;
+    
+    const radius = script.getAttribute('data-radius');
+    if (radius) config.radius = parseInt(radius, 10);
+    
+    const zIndex = script.getAttribute('data-z-index');
+    if (zIndex) config.zIndex = parseInt(zIndex, 10);
+    
+    // Check for JSON-encoded config
+    const jsonConfig = script.getAttribute('data-config');
+    if (jsonConfig) {
+      const parsed = parseJSON(jsonConfig);
+      if (parsed) Object.assign(config, parsed);
+    }
+    
     if (config.agentId) {
-      sources.push({
-        type: 'script',
-        config,
-        priority: 1
-      });
+      return config;
     }
-  });
+  }
+  
+  return null;
+}
 
-  // 2. Iframe configuration (medium priority)
-  if (window.self !== window.top) {
-    const config = parseIframeConfig();
+/**
+ * Get configuration from iframe data attributes
+ */
+function getIframeConfig(): Partial<WidgetConfig> | null {
+  const iframes = document.querySelectorAll('iframe[data-widget]');
+  
+  for (const iframe of iframes) {
+    const config: Partial<WidgetConfig> = {};
+    
+    // Similar parsing logic as script tags
+    const agentId = iframe.getAttribute('data-agent') || iframe.getAttribute('data-agent-id');
+    if (agentId) config.agentId = agentId;
+    
+    const color = iframe.getAttribute('data-color') || iframe.getAttribute('data-primary');
+    if (color) config.color = color;
+    
+    const position = iframe.getAttribute('data-position');
+    if (position) config.position = position as any;
+    
+    const jsonConfig = iframe.getAttribute('data-config');
+    if (jsonConfig) {
+      const parsed = parseJSON(jsonConfig);
+      if (parsed) Object.assign(config, parsed);
+    }
+    
     if (config.agentId) {
-      sources.push({
-        type: 'iframe',
-        config,
-        priority: 2
-      });
+      return config;
     }
   }
-
-  // 3. Window configuration (lowest priority)
-  if (window.VAPI_WIDGET_CONFIG) {
-    sources.push({
-      type: 'window',
-      config: window.VAPI_WIDGET_CONFIG,
-      priority: 3
-    });
-  }
-
-  return sources.sort((a, b) => a.priority - b.priority);
+  
+  return null;
 }
 
 /**
- * Parse configuration from script tag data attributes
+ * Get configuration from URL query string
  */
-function parseScriptConfig(script: HTMLScriptElement): Partial<WidgetConfig> {
+function getQueryConfig(): Partial<WidgetConfig> | null {
+  const params = new URLSearchParams(window.location.search);
   const config: Partial<WidgetConfig> = {};
-
-  // Required attributes
-  const agentId = script.getAttribute('data-agent');
+  
+  const agentId = params.get('agent') || params.get('agentId');
   if (agentId) config.agentId = agentId;
-
-  const vapiKey = script.getAttribute('data-vapi-key') || script.getAttribute('data-key');
-  if (vapiKey) config.vapiPublicKey = vapiKey;
-
-  // Optional attributes
-  const color = script.getAttribute('data-color');
+  
+  const color = params.get('color') || params.get('primary');
   if (color) config.color = color;
+  
+  const position = params.get('position');
+  if (position) config.position = position as any;
+  
+  const locale = params.get('locale') || params.get('language');
+  if (locale) config.locale = locale;
+  
+  return Object.keys(config).length > 0 ? config : null;
+}
 
-  const position = script.getAttribute('data-position') as WidgetConfig['position'];
-  if (position) config.position = position;
+/**
+ * Get configuration from window.WIDGET_CONFIG
+ */
+function getWindowConfig(): Partial<WidgetConfig> | null {
+  return window.WIDGET_CONFIG || null;
+}
 
-  const theme = script.getAttribute('data-theme') as WidgetConfig['theme'];
-  if (theme) config.theme = theme;
-
-  const size = script.getAttribute('data-size') as WidgetConfig['size'];
-  if (size) config.size = size;
-
-  const autoShow = script.getAttribute('data-auto-show');
-  if (autoShow !== null) config.autoShow = autoShow !== 'false';
-
-  // JSON configuration
-  const jsonConfig = script.getAttribute('data-config');
-  if (jsonConfig) {
-    try {
-      const parsed = JSON.parse(jsonConfig);
-      Object.assign(config, parsed);
-    } catch (error) {
-      console.warn('VapiWidget: Invalid JSON in data-config attribute:', error);
+/**
+ * Merge configurations with precedence rules
+ * Priority: 1. Script/iframe data attributes, 2. Query string, 3. Window config, 4. Defaults
+ */
+function mergeConfigs(configs: Array<{ source: string; config: Partial<WidgetConfig> | null }>): WidgetConfig {
+  const merged = { ...DEFAULT_CONFIG };
+  
+  // Apply in reverse priority order (lowest to highest)
+  for (const { config } of configs.reverse()) {
+    if (config) {
+      Object.assign(merged, config);
     }
   }
-
-  return config;
+  
+  return merged;
 }
 
 /**
- * Parse configuration from iframe URL parameters
+ * Validate configuration
  */
-function parseIframeConfig(): Partial<WidgetConfig> {
-  const config: Partial<WidgetConfig> = {};
-  const urlParams = new URLSearchParams(window.location.search);
-
-  const agentId = urlParams.get('agent') || urlParams.get('agentId');
-  if (agentId) config.agentId = agentId;
-
-  const vapiKey = urlParams.get('key') || urlParams.get('vapiKey');
-  if (vapiKey) config.vapiPublicKey = vapiKey;
-
-  const color = urlParams.get('color');
-  if (color) config.color = color;
-
-  const position = urlParams.get('position') as WidgetConfig['position'];
-  if (position) config.position = position;
-
-  const theme = urlParams.get('theme') as WidgetConfig['theme'];
-  if (theme) config.theme = theme;
-
-  return config;
-}
-
-/**
- * Merge multiple configuration sources with priority
- */
-export function mergeConfigs(sources: ConfigSource[]): WidgetConfig {
-  let merged = { ...DEFAULT_CONFIG };
-
-  // Apply configurations in priority order (lower priority first)
-  sources
-    .sort((a, b) => b.priority - a.priority)
-    .forEach(source => {
-      merged = { ...merged, ...source.config };
-    });
-
-  return merged as WidgetConfig;
-}
-
-/**
- * Validate widget configuration
- */
-export function validateConfig(config: Partial<WidgetConfig>): WidgetConfig {
+function validateConfig(config: WidgetConfig): string[] {
   const errors: string[] = [];
-
-  // Required fields
+  
   if (!config.agentId) {
     errors.push('agentId is required');
   }
-
-  if (!config.vapiPublicKey) {
-    errors.push('vapiPublicKey is required');
-  }
-
-  // Validate enum values
+  
   if (config.position && !['bottom-right', 'bottom-left', 'top-right', 'top-left'].includes(config.position)) {
-    errors.push('position must be one of: bottom-right, bottom-left, top-right, top-left');
+    errors.push('Invalid position value');
   }
-
+  
   if (config.theme && !['light', 'dark', 'auto'].includes(config.theme)) {
-    errors.push('theme must be one of: light, dark, auto');
+    errors.push('Invalid theme value');
   }
-
-  if (config.size && !['small', 'medium', 'large'].includes(config.size)) {
-    errors.push('size must be one of: small, medium, large');
+  
+  if (config.radius && (config.radius < 0 || config.radius > 50)) {
+    errors.push('Radius must be between 0 and 50');
   }
-
-  if (errors.length > 0) {
-    throw new Error(`VapiWidget configuration validation failed: ${errors.join(', ')}`);
+  
+  if (config.zIndex && config.zIndex < 0) {
+    errors.push('zIndex must be positive');
   }
+  
+  return errors;
+}
 
-  // Return complete config with defaults
+/**
+ * Parse configuration from all sources
+ */
+export function parseConfig(options?: WidgetOptions): ParsedConfig {
+  const configs = [
+    { source: 'window', config: getWindowConfig() },
+    { source: 'query', config: getQueryConfig() },
+    { source: 'iframe', config: getIframeConfig() },
+    { source: 'script', config: getScriptConfig() },
+    { source: 'options', config: options || null }
+  ];
+  
+  const config = mergeConfigs(configs);
+  const errors = validateConfig(config);
+  
+  // Create sources array for debugging
+  const sources: ConfigSource[] = configs
+    .filter(({ config }) => config !== null)
+    .map(({ source, config }, index) => ({
+      type: source as ConfigSource['type'],
+      data: config!,
+      priority: index
+    }));
+  
   return {
-    ...DEFAULT_CONFIG,
-    ...config,
-    agentId: config.agentId!,
-    vapiPublicKey: config.vapiPublicKey!
+    config,
+    sources,
+    errors
   };
+}
+
+/**
+ * Log configuration sources for debugging
+ */
+export function logConfigSources(parsed: ParsedConfig): void {
+  if (process.env.NODE_ENV === 'development') {
+    console.group('🔧 TalkAI Widget Configuration');
+    console.log('Final config:', parsed.config);
+    console.log('Sources:', parsed.sources);
+    if (parsed.errors.length > 0) {
+      console.warn('Errors:', parsed.errors);
+    }
+    console.groupEnd();
+  }
 } 
