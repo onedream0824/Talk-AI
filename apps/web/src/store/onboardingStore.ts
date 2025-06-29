@@ -22,6 +22,10 @@ export interface UserData {
   selectedPlan?: string;
   voicePreference?: string;
   paymentStatus?: 'pending' | 'completed' | 'failed';
+  agentId?: string;
+  assistantId?: string;
+  widgetCode?: string;
+  firstMessage?: string;
 }
 
 interface OnboardingState {

@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useOnboardingStore, STEPS, STEP_ROUTES, type OnboardingStep } from './store/onboardingStore';
 import ProgressBar from './components/ProgressBar';
 import { AuthGate } from './components/AuthGate';
-import { Dashboard } from './components/Dashboard';
+import Dashboard from './components/Dashboard';
 
 // Step components
 import LandingStep from './components/steps/LandingStep';
@@ -77,14 +77,14 @@ function AppContent() {
     <div className="app">
       <RouteSync />
       
-      {/* Header with progress */}
-      <header className="app-header">
-        <div className="header-content">
-          <div className="brand">
-            <h1 className="brand-title">TALK AI</h1>
-          </div>
-          
-          {currentStep !== 'landing' && (
+      {/* Header with progress - hide for snippet step */}
+      {currentStep !== 'landing' && currentStep !== 'snippet' && (
+        <header className="app-header">
+          <div className="header-content">
+            <div className="brand">
+              <h1 className="brand-title">TALK AI</h1>
+            </div>
+            
             <div className="progress-section">
               <div className="step-info">
                 <span className="step-counter">
@@ -96,13 +96,13 @@ function AppContent() {
               </div>
               <ProgressBar progress={getProgress()} />
             </div>
-          )}
-        </div>
-      </header>
+          </div>
+        </header>
+      )}
 
       {/* Main content area */}
-      <main className="app-main">
-        <div className="content-container">
+      <main className={`app-main ${currentStep === 'snippet' ? 'snippet-page' : ''}`}>
+        <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
           <AnimatePresence mode="wait">
             <Routes key={location.pathname}>
               <Route
@@ -183,16 +183,21 @@ function AppContent() {
               <Route
                 path="/snippet"
                 element={
-                  <motion.div
-                    initial="initial"
-                    animate="in"
-                    exit="out"
-                    variants={pageVariants}
-                    transition={pageTransition}
-                    className="step-container"
-                  >
-                    <SnippetStep />
-                  </motion.div>
+                  // Protect snippet page - only accessible after payment
+                  useOnboardingStore.getState().userData.paymentStatus === 'completed' ? (
+                    <motion.div
+                      initial="initial"
+                      animate="in"
+                      exit="out"
+                      variants={pageVariants}
+                      transition={pageTransition}
+                      className="snippet-step-container"
+                    >
+                      <SnippetStep />
+                    </motion.div>
+                  ) : (
+                    <Navigate to="/" replace />
+                  )
                 }
               />
               <Route

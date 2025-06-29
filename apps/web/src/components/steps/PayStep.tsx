@@ -26,26 +26,98 @@ export default function PayStep() {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
+  const createVoiceAgent = async () => {
+    try {
+      const response = await fetch('/api/create-voice-agent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          domain: userData.domain,
+          voicePreference: userData.voicePreference || 'sarah',
+          scrapedContent: userData.scrapedContent || '',
+          plan: userData.selectedPlan,
+          userEmail: formData.email,
+          userName: formData.name
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to create voice agent');
+      }
+
+      const result = await response.json();
+      
+      // Store the agent details in userData
+      updateUserData({
+        agentId: result.agentId,
+        assistantId: result.assistantId,
+        widgetCode: result.widgetCode,
+        firstMessage: result.firstMessage
+      });
+
+      return result;
+    } catch (error) {
+      console.error('Error creating voice agent:', error);
+      throw error;
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsProcessing(true);
 
-    // Simulate payment processing
-    await new Promise(resolve => setTimeout(resolve, 2000));
+    try {
+      // Simulate payment processing
+      await new Promise(resolve => setTimeout(resolve, 2000));
 
-    // Update payment status
-    updateUserData({ paymentStatus: 'completed' });
-    
-    setIsProcessing(false);
-    nextStep();
-    navigate('/snippet');
+      // Create the VAPI voice agent after successful payment
+      await createVoiceAgent();
+
+      // Update payment status
+      updateUserData({ 
+        paymentStatus: 'completed',
+        customerEmail: formData.email,
+        customerName: formData.name
+      });
+      
+      setIsProcessing(false);
+      nextStep();
+      navigate('/snippet');
+    } catch (error) {
+      console.error('Payment or agent creation failed:', error);
+      setIsProcessing(false);
+      alert('There was an issue processing your payment or creating your voice agent. Please try again.');
+    }
   };
 
-  const handleDevBypass = () => {
-    // Developer bypass for testing
-    updateUserData({ paymentStatus: 'completed' });
-    nextStep();
-    navigate('/snippet');
+  const handleDevBypass = async () => {
+    setIsProcessing(true);
+    
+    try {
+      // Use dev email/name if form is empty
+      const devEmail = formData.email || 'dev@example.com';
+      const devName = formData.name || 'Dev User';
+      
+      // Create the voice agent even in dev mode
+      await createVoiceAgent();
+      
+      // Update payment status
+      updateUserData({ 
+        paymentStatus: 'completed',
+        customerEmail: devEmail,
+        customerName: devName
+      });
+      
+      setIsProcessing(false);
+      nextStep();
+      navigate('/snippet');
+    } catch (error) {
+      console.error('Dev bypass failed:', error);
+      setIsProcessing(false);
+      alert('Dev bypass failed. Check the console for errors.');
+    }
   };
 
   const isFormValid = formData.cardNumber.length >= 16 && 
@@ -182,7 +254,7 @@ export default function PayStep() {
           className="btn btn-primary"
           style={{ width: '100%', fontSize: 'var(--font-size-lg)', marginTop: 'var(--spacing-lg)' }}
         >
-          {isProcessing ? 'Processing Payment...' : `Pay $${planPrice}/month`}
+          {isProcessing ? 'Creating Your Voice Agent...' : `Pay $${planPrice}/month`}
         </button>
       </form>
 
@@ -199,6 +271,7 @@ export default function PayStep() {
       <button
         type="button"
         onClick={handleDevBypass}
+        disabled={isProcessing}
         style={{
           width: '100%',
           marginTop: 'var(--spacing-lg)',
@@ -209,10 +282,11 @@ export default function PayStep() {
           borderRadius: 'var(--border-radius)',
           cursor: 'pointer',
           fontSize: '18px',
-          fontWeight: 'bold'
+          fontWeight: 'bold',
+          opacity: isProcessing ? 0.5 : 1
         }}
       >
-        🚀 SKIP PAYMENT (DEV MODE)
+        {isProcessing ? 'Creating Agent...' : '🚀 SKIP PAYMENT (DEV MODE)'}
       </button>
     </div>
   );

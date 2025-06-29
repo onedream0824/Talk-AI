@@ -26,6 +26,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Function to sync onboarding data with user's Supabase account
+  const syncOnboardingDataWithUser = async (user: User) => {
+    try {
+      // Import onboarding store dynamically to avoid circular dependencies
+      const { useOnboardingStore } = await import('../store/onboardingStore');
+      const userData = useOnboardingStore.getState().userData;
+      
+      // Only sync if we have agent data from the onboarding flow
+      if (userData.agentId && userData.assistantId && userData.paymentStatus === 'completed') {
+        console.log('AuthProvider: Syncing onboarding data with user account...');
+        
+        // Check if this agent is already in the database
+        const { data: existingAgent } = await supabase
+          .from('voice_agents')
+          .select('id')
+          .eq('agent_id', userData.agentId)
+          .eq('user_id', user.id)
+          .single();
+        
+        if (!existingAgent) {
+          // Insert the agent data into the user's account
+          const { error } = await supabase
+            .from('voice_agents')
+            .insert({
+              user_id: user.id,
+              agent_id: userData.agentId,
+              vapi_assistant_id: userData.assistantId,
+              domain: userData.domain || '',
+              voice_preference: userData.voicePreference || 'sarah',
+              first_message: userData.firstMessage || `Hi! I'm the voice assistant for ${userData.domain}. How can I help you today?`,
+              plan: userData.selectedPlan || 'starter',
+              status: 'active',
+              widget_code: userData.widgetCode || '',
+              scraped_content: userData.scrapedContent || ''
+            });
+          
+          if (error) {
+            console.error('AuthProvider: Error syncing agent data:', error);
+          } else {
+            console.log('AuthProvider: Successfully synced agent data');
+          }
+        } else {
+          console.log('AuthProvider: Agent already exists for this user');
+        }
+      }
+    } catch (error) {
+      console.error('AuthProvider: Error in syncOnboardingDataWithUser:', error);
+    }
+  };
+
   // Handle OAuth callback immediately if detected
   useEffect(() => {
     const handleOAuthCallback = async () => {
@@ -74,6 +124,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setSession(session);
       setUser(session?.user ?? null);
       setIsLoading(false);
+      
+      // Sync onboarding data with user account if signing in for first time
+      if (session?.user) {
+        syncOnboardingDataWithUser(session.user);
+      }
     });
 
     // Listen for auth changes
@@ -83,6 +138,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setSession(session);
         setUser(session?.user ?? null);
         setIsLoading(false);
+        
+        // Sync onboarding data when user signs in
+        if (event === 'SIGNED_IN' && session?.user) {
+          syncOnboardingDataWithUser(session.user);
+        }
       }
     );
 

@@ -4,6 +4,12 @@ import { hashContent } from '../utils/hashUtils';
 interface CreateAgentRequest {
   siteId: string;
   regenerate?: boolean;
+  domain: string;
+  voicePreference: string;
+  scrapedContent: string;
+  plan: string;
+  userEmail: string;
+  userName: string;
 }
 
 interface VAPIAssistantConfig {
@@ -27,6 +33,21 @@ interface VAPIAssistantConfig {
   };
 }
 
+interface VapiAssistant {
+  id: string;
+  name: string;
+  firstMessage: string;
+  model: {
+    provider: string;
+    model: string;
+    systemPrompt: string;
+  };
+  voice: {
+    provider: string;
+    voiceId: string;
+  };
+}
+
 export async function createAgent(request: Request, env: any): Promise<Response> {
   try {
     // Validate request method
@@ -39,7 +60,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
 
     // Parse request body
     const body: CreateAgentRequest = await request.json();
-    const { siteId, regenerate = false } = body;
+    const { siteId, regenerate = false, domain, voicePreference, scrapedContent, plan, userEmail, userName } = body;
 
     if (!siteId) {
       return new Response(JSON.stringify({ error: 'missing_site' }), {
@@ -262,10 +283,51 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       // Log audit event (simplified for MVP)
       console.log(`Assistant ${isCreate ? 'created' : 'updated'}: ${assistantId} for site ${siteId} by user ${user.id}`);
 
+      // Create system prompt based on scraped content
+      const systemPrompt = generateSystemPrompt(domain, scrapedContent);
+      
+      // Generate first message based on domain
+      const firstMessage = generateFirstMessage(domain);
+      
+      // Map voice preference to VAPI voice ID
+      const voiceId = mapVoicePreference(voicePreference);
+
+      // Create VAPI assistant
+      const assistant = await createVapiAssistant({
+        name: `${domain} Voice Assistant`,
+        firstMessage,
+        model: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          systemPrompt
+        },
+        voice: {
+          provider: "11labs",
+          voiceId
+        }
+      }, env.VAPI_API_KEY);
+
+      // Generate unique agent ID for customer
+      const agentId = `agent_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
+
+      // Store agent configuration in database (you'll need to implement this)
+      await storeAgentConfiguration({
+        agentId,
+        vapiAssistantId: assistant.id,
+        domain,
+        userEmail,
+        userName,
+        plan,
+        voicePreference,
+        createdAt: new Date().toISOString()
+      }, env.DB);
+
       return new Response(JSON.stringify({ 
         success: true,
         assistantId,
-        action: isCreate ? 'created' : 'updated'
+        action: isCreate ? 'created' : 'updated',
+        agentId,
+        widgetCode: generateWidgetCode(agentId)
       }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' }
@@ -295,4 +357,79 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       headers: { 'Content-Type': 'application/json' }
     });
   }
+}
+
+function generateSystemPrompt(domain: string, scrapedContent: string): string {
+  const basePrompt = `You are a helpful voice assistant for ${domain}. You help visitors with questions about the business and services.`;
+  
+  if (scrapedContent && scrapedContent.length > 50) {
+    return `${basePrompt}
+
+Here's information about the business:
+${scrapedContent.slice(0, 2000)}
+
+Keep responses brief and conversational since this is voice chat. Always be helpful and direct visitors to take action when appropriate.`;
+  }
+  
+  return `${basePrompt}
+
+Keep responses brief and conversational since this is voice chat. Help visitors learn about the business and encourage them to get in touch or take action.`;
+}
+
+function generateFirstMessage(domain: string): string {
+  const domainName = domain.replace(/^www\./, '').replace(/\.(com|org|net|io)$/, '');
+  return `Hi! I'm the voice assistant for ${domainName}. How can I help you today?`;
+}
+
+function mapVoicePreference(preference: string): string {
+  const voiceMap: Record<string, string> = {
+    'sarah': 'pNInz6obpgDQGcFmaJgB', // 11Labs Sarah
+    'james': 'TxGEqnHWrfWFTfGW9XjX', // 11Labs James  
+    'emma': 'ThT5KcBeYPX3keUQqHPh', // 11Labs Emma
+    'default': 'pNInz6obpgDQGcFmaJgB' // Default to Sarah
+  };
+  
+  return voiceMap[preference] || voiceMap.default;
+}
+
+async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promise<{ id: string }> {
+  const response = await fetch('https://api.vapi.ai/assistant', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(config)
+  });
+
+  if (!response.ok) {
+    throw new Error(`VAPI API error: ${response.status}`);
+  }
+
+  return await response.json();
+}
+
+async function storeAgentConfiguration(config: any, db: any): Promise<void> {
+  // This would store in your database (D1, Supabase, etc.)
+  // For now, we'll just log it
+  console.log('Would store agent config:', config);
+  
+  // Example D1 SQL:
+  // await db.prepare(`
+  //   INSERT INTO agents (agent_id, vapi_assistant_id, domain, user_email, user_name, plan, voice_preference, created_at)
+  //   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  // `).bind(
+  //   config.agentId,
+  //   config.vapiAssistantId,
+  //   config.domain,
+  //   config.userEmail,
+  //   config.userName,
+  //   config.plan,
+  //   config.voicePreference,
+  //   config.createdAt
+  // ).run();
+}
+
+function generateWidgetCode(agentId: string): string {
+  return `<script src="https://talkai.com/widget.js" data-agent="${agentId}"></script>`;
 } 

@@ -16,6 +16,8 @@ import { handleDomainLookup } from './handlers/domainLookup';
 import { handleSiteScraper } from './handlers/siteScraper';
 import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
+import { createVoiceAgent } from './handlers/createVoiceAgent';
+import { serveWidget } from './handlers/serveWidget';
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -33,6 +35,18 @@ export default {
 			return new Response(null, {
 				headers: corsHeaders,
 			});
+		}
+		
+		// Widget serving endpoints
+		if (url.pathname === '/widget.js' || url.pathname === '/api/agent-config') {
+			const response = await serveWidget(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
 		}
 		
 		// Route handling
@@ -80,6 +94,17 @@ export default {
 			return response;
 		}
 		
+		if (url.pathname === '/api/create-voice-agent' && request.method === 'POST') {
+			const response = await createVoiceAgent(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
 		// Health check endpoint
 		if (url.pathname === '/health' && request.method === 'GET') {
 			return new Response(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }), {
@@ -93,7 +118,7 @@ export default {
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /api/lookup?domain=example.com, GET /api/scrape?domain=example.com, POST /api/generate-agent, GET /health'
+			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, GET /health'
 		}), {
 			status: 404,
 			headers: {
