@@ -77,8 +77,8 @@ function AppContent() {
     <div className="app">
       <RouteSync />
       
-      {/* Header with progress - hide for snippet step */}
-      {currentStep !== 'landing' && currentStep !== 'snippet' && (
+      {/* Header with progress - hide for snippet step and dashboard */}
+      {currentStep !== 'landing' && currentStep !== 'snippet' && location.pathname !== '/dashboard' && (
         <header className="app-header">
           <div className="header-content">
             <div className="brand">
@@ -102,12 +102,23 @@ function AppContent() {
 
       {/* Main content area */}
       <main className={`app-main ${currentStep === 'snippet' ? 'snippet-page' : ''}`}>
-        <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
-          <AnimatePresence mode="wait">
-            <Routes key={location.pathname}>
-              <Route
-                path="/"
-                element={
+        <AnimatePresence mode="wait">
+          <Routes key={location.pathname}>
+            {/* Dashboard route - full page layout without containers */}
+            <Route
+              path="/dashboard"
+              element={
+                <AuthGate redirectTo="/">
+                  <Dashboard />
+                </AuthGate>
+              }
+            />
+            
+            {/* All other routes use the standard container layout */}
+            <Route
+              path="/"
+              element={
+                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
                   <motion.div
                     initial="initial"
                     animate="in"
@@ -118,11 +129,13 @@ function AppContent() {
                   >
                     <LandingStep />
                   </motion.div>
-                }
-              />
-              <Route
-                path="/lookup"
-                element={
+                </div>
+              }
+            />
+            <Route
+              path="/lookup"
+              element={
+                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
                   <motion.div
                     initial="initial"
                     animate="in"
@@ -133,11 +146,13 @@ function AppContent() {
                   >
                     <LookupStep />
                   </motion.div>
-                }
-              />
-              <Route
-                path="/voice-demo"
-                element={
+                </div>
+              }
+            />
+            <Route
+              path="/voice-demo"
+              element={
+                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
                   <motion.div
                     initial="initial"
                     animate="in"
@@ -148,11 +163,13 @@ function AppContent() {
                   >
                     <VoiceDemoStep />
                   </motion.div>
-                }
-              />
-              <Route
-                path="/pricing"
-                element={
+                </div>
+              }
+            />
+            <Route
+              path="/pricing"
+              element={
+                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
                   <motion.div
                     initial="initial"
                     animate="in"
@@ -163,11 +180,13 @@ function AppContent() {
                   >
                     <PricingStep />
                   </motion.div>
-                }
-              />
-              <Route
-                path="/pay"
-                element={
+                </div>
+              }
+            />
+            <Route
+              path="/pay"
+              element={
+                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
                   <motion.div
                     initial="initial"
                     animate="in"
@@ -178,13 +197,15 @@ function AppContent() {
                   >
                     <PayStep />
                   </motion.div>
-                }
-              />
-              <Route
-                path="/snippet"
-                element={
-                  // Protect snippet page - only accessible after payment
-                  useOnboardingStore.getState().userData.paymentStatus === 'completed' ? (
+                </div>
+              }
+            />
+            <Route
+              path="/snippet"
+              element={
+                // Protect snippet page - only accessible after payment
+                useOnboardingStore.getState().userData.paymentStatus === 'completed' ? (
+                  <div className={`content-container snippet-container`}>
                     <motion.div
                       initial="initial"
                       animate="in"
@@ -195,35 +216,18 @@ function AppContent() {
                     >
                       <SnippetStep />
                     </motion.div>
-                  ) : (
-                    <Navigate to="/" replace />
-                  )
-                }
-              />
-              <Route
-                path="/dashboard"
-                element={
-                  <AuthGate redirectTo="/">
-                    <motion.div
-                      initial="initial"
-                      animate="in"
-                      exit="out"
-                      variants={pageVariants}
-                      transition={pageTransition}
-                      className="step-container"
-                    >
-                      <Dashboard />
-                    </motion.div>
-                  </AuthGate>
-                }
-              />
-            </Routes>
-          </AnimatePresence>
-        </div>
+                  </div>
+                ) : (
+                  <Navigate to="/" replace />
+                )
+              }
+            />
+          </Routes>
+        </AnimatePresence>
       </main>
 
-      {/* Navigation footer (except for landing and final step) */}
-      {currentStep !== 'landing' && currentStep !== 'snippet' && (
+      {/* Navigation footer (except for landing, final step, and dashboard) */}
+      {currentStep !== 'landing' && currentStep !== 'snippet' && location.pathname !== '/dashboard' && (
         <footer className="app-footer">
           <div className="footer-content">
             <button

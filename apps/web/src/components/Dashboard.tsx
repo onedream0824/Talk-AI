@@ -1,6 +1,25 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from './AuthProvider';
-import { useOnboardingStore } from '../store/onboardingStore';
+import { supabase } from '../lib/supabase';
+import { 
+  Home, 
+  Settings, 
+  User, 
+  Bot, 
+  FileText, 
+  LogOut, 
+  Menu,
+  X,
+  ChevronRight,
+  Globe,
+  Palette,
+  MessageCircle,
+  Volume2,
+  Code,
+  BarChart3,
+  RefreshCw,
+  Shield
+} from 'lucide-react';
 
 interface AgentSettings {
   agentId: string;
@@ -16,75 +35,78 @@ interface AgentSettings {
   plan: string;
 }
 
+type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'settings';
+
+interface SidebarItem {
+  id: DashboardSection;
+  label: string;
+  icon: React.ComponentType<any>;
+  description: string;
+}
+
+const sidebarItems: SidebarItem[] = [
+  { id: 'overview', label: 'Overview', icon: Home, description: 'Dashboard overview and analytics' },
+  { id: 'profile', label: 'Profile', icon: User, description: 'Manage your account profile' },
+  { id: 'agent', label: 'Voice Agent', icon: Bot, description: 'Configure your AI assistant' },
+  { id: 'content', label: 'Content', icon: FileText, description: 'Manage scraped content and knowledge base' },
+  { id: 'settings', label: 'Settings', icon: Settings, description: 'Application and security settings' }
+];
+
 export default function Dashboard() {
   const { user, signOut } = useAuth();
-  const { userData } = useOnboardingStore();
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
+  const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     loadAgentSettings();
-  }, [userData]);
+  }, [user]);
 
   const loadAgentSettings = async () => {
-    try {
-      if (!user?.id) {
-        console.log('No user logged in');
-        setIsLoading(false);
-        return;
-      }
+    if (!user) return;
 
-      // Load user's voice agents from Supabase
-      const { supabase } = await import('../lib/supabase');
-      const { data: agents, error } = await supabase
+    try {
+      const { data, error } = await supabase
         .from('voice_agents')
         .select('*')
         .eq('user_id', user.id)
-        .order('updated_at', { ascending: false })
-        .limit(1);
+        .single();
 
-      if (error) {
-        console.error('Error loading agents:', error);
-        throw error;
+      if (error && error.code !== 'PGRST116') {
+        console.error('Error loading agent settings:', error);
+        return;
       }
 
-      if (agents && agents.length > 0) {
-        const agent = agents[0];
+      if (data) {
         setSettings({
-          agentId: agent.agent_id,
-          assistantId: agent.vapi_assistant_id,
-          domain: agent.domain,
-          voicePreference: agent.voice_preference,
-          firstMessage: agent.first_message,
-          customization: agent.customization || {
-            color: '#667eea',
-            position: 'bottom-right',
-            theme: 'modern'
+          agentId: data.id,
+          assistantId: data.assistant_id,
+          domain: data.domain || '',
+          voicePreference: data.voice_preference || 'sarah',
+          firstMessage: data.first_message || 'Hi! How can I help you today?',
+          customization: {
+            color: data.customization?.color || '#3B82F6',
+            position: data.customization?.position || 'bottom-right',
+            theme: data.customization?.theme || 'modern'
           },
-          plan: agent.plan
+          plan: data.plan || 'free'
         });
-      } else {
-        // No agents found for this user
-        console.log('No agents found for user');
-        setSettings(null);
       }
     } catch (error) {
-      console.error('Failed to load agent settings:', error);
-      setSettings(null);
+      console.error('Error loading agent settings:', error);
     } finally {
       setIsLoading(false);
     }
   };
 
   const saveSettings = async () => {
-    if (!settings || !user?.id) return;
-    
+    if (!user || !settings) return;
+
     setIsSaving(true);
     try {
-      // Save settings to Supabase
-      const { supabase } = await import('../lib/supabase');
       const { error } = await supabase
         .from('voice_agents')
         .update({
@@ -94,27 +116,14 @@ export default function Dashboard() {
           customization: settings.customization,
           updated_at: new Date().toISOString()
         })
-        .eq('user_id', user.id)
-        .eq('agent_id', settings.agentId);
+        .eq('user_id', user.id);
 
-      if (error) {
-        console.error('Error saving settings:', error);
-        throw error;
-      }
+      if (error) throw error;
 
-      // Also update the onboarding store for consistency
-      const { updateUserData } = useOnboardingStore.getState();
-      updateUserData({
-        domain: settings.domain,
-        voicePreference: settings.voicePreference,
-        firstMessage: settings.firstMessage,
-        agentId: settings.agentId,
-        assistantId: settings.assistantId
-      });
-      
       setSaveMessage('✅ Settings saved successfully!');
       setTimeout(() => setSaveMessage(''), 3000);
     } catch (error) {
+      console.error('Error saving settings:', error);
       setSaveMessage('❌ Failed to save settings');
       setTimeout(() => setSaveMessage(''), 3000);
     } finally {
@@ -124,27 +133,29 @@ export default function Dashboard() {
 
   const updateSetting = (key: keyof AgentSettings | string, value: any) => {
     if (!settings) return;
-    
-    if (key.includes('.')) {
-      const [parent, child] = key.split('.');
-      setSettings({
-        ...settings,
-        [parent]: {
-          ...(settings as any)[parent],
-          [child]: value
-        }
-      });
-    } else {
-      setSettings({
-        ...settings,
-        [key]: value
-      });
-    }
+
+    setSettings(prev => {
+      if (!prev) return null;
+      
+      if (key.includes('.')) {
+        const [parentKey, childKey] = key.split('.');
+        return {
+          ...prev,
+          [parentKey]: {
+            ...((prev as any)[parentKey]),
+            [childKey]: value
+          }
+        };
+      }
+      
+      return { ...prev, [key]: value };
+    });
   };
 
   const getWidgetCode = () => {
     if (!settings) return '';
-    return `<script src="/widget.js" data-agent="${settings.agentId}"></script>`;
+    
+    return `<script src="${window.location.origin}/widget.js" data-agent-id="${settings.agentId}" data-color="${settings.customization.color}" data-position="${settings.customization.position}"></script>`;
   };
 
   const copyWidgetCode = async () => {
@@ -159,10 +170,10 @@ export default function Dashboard() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading your dashboard...</p>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto mb-4"></div>
+          <p className="text-gray-600 dark:text-gray-300">Loading your dashboard...</p>
         </div>
       </div>
     );
@@ -170,11 +181,11 @@ export default function Dashboard() {
 
   if (!settings) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
         <div className="text-center">
-          <h2 className="text-2xl font-bold text-gray-800 mb-4">No Voice Assistant Found</h2>
-          <p className="text-gray-600 mb-6">It looks like you haven't created a voice assistant yet.</p>
-          <a href="/" className="bg-blue-600 text-white px-6 py-3 rounded-lg hover:bg-blue-700 transition-colors">
+          <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-200 mb-4">No Voice Assistant Found</h2>
+          <p className="text-gray-600 dark:text-gray-400 mb-6">It looks like you haven't created a voice assistant yet.</p>
+          <a href="/" className="bg-purple-600 text-white px-6 py-3 rounded-lg hover:bg-purple-700 transition-colors">
             Create Your Assistant
           </a>
         </div>
@@ -182,220 +193,654 @@ export default function Dashboard() {
     );
   }
 
+  const renderSectionContent = () => {
+    switch (activeSection) {
+      case 'overview':
+        return <OverviewSection settings={settings} user={user} />;
+      case 'profile':
+        return <ProfileSection user={user} />;
+      case 'agent':
+        return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} />;
+      case 'content':
+        return <ContentSection settings={settings} />;
+      case 'settings':
+        return <SettingsSection user={user} signOut={signOut} copyWidgetCode={copyWidgetCode} getWidgetCode={getWidgetCode} />;
+      default:
+        return <OverviewSection settings={settings} user={user} />;
+    }
+  };
+
   return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center h-16">
-            <div className="flex items-center">
-              <h1 className="text-2xl font-bold text-gray-900">TalkAI Dashboard</h1>
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex">
+      {/* Mobile sidebar overlay */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 z-40 lg:hidden bg-black bg-opacity-50"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <div className={`
+        fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 ease-in-out lg:relative lg:translate-x-0
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+      `}>
+        <div className="flex flex-col h-full">
+          {/* Sidebar Header */}
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+            <h1 className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+              TalkAI Dashboard
+            </h1>
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* User Info */}
+          <div className="p-6 border-b border-gray-200 dark:border-gray-700">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center text-white font-semibold">
+                {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                  {user?.user_metadata?.full_name || 'User'}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                  {user?.email}
+                </p>
+              </div>
             </div>
-            <div className="flex items-center space-x-4">
-              <span className="text-gray-600">Welcome, {user?.user_metadata?.full_name || user?.email}</span>
+          </div>
+
+          {/* Navigation */}
+          <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveSection(item.id);
+                    setSidebarOpen(false);
+                  }}
+                  className={`
+                    w-full flex items-center px-4 py-3 text-left rounded-lg transition-all duration-200 group
+                    ${isActive 
+                      ? 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white shadow-lg' 
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                    }
+                  `}
+                >
+                  <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
+                  <div className="flex-1">
+                    <div className="font-medium">{item.label}</div>
+                    <div className={`text-xs ${isActive ? 'text-purple-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                      {item.description}
+                    </div>
+                  </div>
+                  {isActive && <ChevronRight className="w-4 h-4 text-white" />}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Sidebar Footer */}
+          <div className="p-4 border-t border-gray-200 dark:border-gray-700">
+            <button
+              onClick={signOut}
+              className="w-full flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 rounded-lg transition-colors"
+            >
+              <LogOut className="w-5 h-5 mr-3" />
+              <span className="font-medium">Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar */}
+        <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
+          <div className="flex items-center justify-between px-6 py-4">
+            <div className="flex items-center">
               <button
-                onClick={signOut}
-                className="text-gray-500 hover:text-gray-700 transition-colors"
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 mr-4"
               >
-                Sign Out
+                <Menu className="w-5 h-5" />
+              </button>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 capitalize">
+                {activeSection === 'agent' ? 'Voice Agent' : activeSection}
+              </h2>
+            </div>
+            
+            {/* Save Message */}
+            {saveMessage && (
+              <div className="px-4 py-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
+                <p className="text-green-800 dark:text-green-300 text-sm font-medium">{saveMessage}</p>
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="flex-1 overflow-y-auto">
+          <div className="p-6">
+            {renderSectionContent()}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+// Section Components
+function OverviewSection({ settings, user }: { settings: AgentSettings; user: any }) {
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center">
+            <div className="p-3 rounded-lg bg-purple-100 dark:bg-purple-900/30">
+              <Bot className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Status</p>
+              <p className="text-lg font-semibold text-green-600 dark:text-green-400">Active</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center">
+            <div className="p-3 rounded-lg bg-blue-100 dark:bg-blue-900/30">
+              <MessageCircle className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Conversations</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">1,234</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center">
+            <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30">
+              <Globe className="w-6 h-6 text-green-600 dark:text-green-400" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Domain</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">{settings.domain || 'Not Set'}</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center">
+            <div className="p-3 rounded-lg bg-orange-100 dark:bg-orange-900/30">
+              <BarChart3 className="w-6 h-6 text-orange-600 dark:text-orange-400" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Plan</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100 capitalize">{settings.plan}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Recent Activity</h3>
+          <div className="space-y-4">
+            <div className="flex items-center space-x-3">
+              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+              <span className="text-sm text-gray-600 dark:text-gray-400">Voice agent updated successfully</span>
+              <span className="text-xs text-gray-500 dark:text-gray-500">2 hours ago</span>
+            </div>
+            <div className="flex items-center space-x-3">
+              <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+              <span className="text-sm text-gray-600 dark:text-gray-400">New conversation started</span>
+              <span className="text-xs text-gray-500 dark:text-gray-500">4 hours ago</span>
+            </div>
+            <div className="flex items-center space-x-3">
+              <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
+              <span className="text-sm text-gray-600 dark:text-gray-400">Widget code generated</span>
+              <span className="text-xs text-gray-500 dark:text-gray-500">1 day ago</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Quick Actions</h3>
+          <div className="space-y-3">
+            <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Test Voice Widget</span>
+              <ChevronRight className="w-4 h-4 text-gray-400" />
+            </button>
+            <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">View Analytics</span>
+              <ChevronRight className="w-4 h-4 text-gray-400" />
+            </button>
+            <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
+              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Download Reports</span>
+              <ChevronRight className="w-4 h-4 text-gray-400" />
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ProfileSection({ user }: { user: any }) {
+  return (
+    <div className="max-w-2xl space-y-6">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Profile Information</h3>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Full Name
+            </label>
+            <input
+              type="text"
+              defaultValue={user?.user_metadata?.full_name || ''}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              placeholder="Enter your full name"
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Email Address
+            </label>
+            <input
+              type="email"
+              value={user?.email || ''}
+              disabled
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-600 text-gray-500 dark:text-gray-400"
+            />
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Email cannot be changed</p>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Company (Optional)
+            </label>
+            <input
+              type="text"
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              placeholder="Enter your company name"
+            />
+          </div>
+        </div>
+        
+        <div className="flex justify-end mt-6">
+          <button className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors">
+            Save Changes
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
+  settings: AgentSettings;
+  updateSetting: (key: string, value: any) => void;
+  saveSettings: () => void;
+  isSaving: boolean;
+}) {
+  return (
+    <div className="space-y-6">
+      {/* Basic Configuration */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Basic Configuration</h3>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Domain
+            </label>
+            <input
+              type="text"
+              value={settings.domain}
+              onChange={(e) => updateSetting('domain', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              placeholder="your-domain.com"
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Voice
+            </label>
+            <select
+              value={settings.voicePreference}
+              onChange={(e) => updateSetting('voicePreference', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="sarah">Sarah (Female, Professional)</option>
+              <option value="james">James (Male, Friendly)</option>
+              <option value="emma">Emma (Female, Warm)</option>
+            </select>
+          </div>
+        </div>
+        
+        <div className="mt-4">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            First Message
+          </label>
+          <textarea
+            value={settings.firstMessage}
+            onChange={(e) => updateSetting('firstMessage', e.target.value)}
+            rows={3}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            placeholder="Hi! How can I help you today?"
+          />
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+            This is the first message your visitors will hear when they start a voice chat.
+          </p>
+        </div>
+      </div>
+
+      {/* Voice Settings */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Volume2 className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Voice Settings</h3>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Speech Rate
+            </label>
+            <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option value="slow">Slow</option>
+              <option value="normal" selected>Normal</option>
+              <option value="fast">Fast</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Voice Tone
+            </label>
+            <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option value="professional" selected>Professional</option>
+              <option value="friendly">Friendly</option>
+              <option value="casual">Casual</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Language
+            </label>
+            <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option value="en-US" selected>English (US)</option>
+              <option value="en-GB">English (UK)</option>
+              <option value="es-ES">Spanish</option>
+              <option value="fr-FR">French</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Widget Customization */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Customization</h3>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Color Theme
+            </label>
+            <input
+              type="color"
+              value={settings.customization.color}
+              onChange={(e) => updateSetting('customization.color', e.target.value)}
+              className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer"
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Position
+            </label>
+            <select
+              value={settings.customization.position}
+              onChange={(e) => updateSetting('customization.position', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="bottom-right">Bottom Right</option>
+              <option value="bottom-left">Bottom Left</option>
+              <option value="top-right">Top Right</option>
+              <option value="top-left">Top Left</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Theme
+            </label>
+            <select
+              value={settings.customization.theme}
+              onChange={(e) => updateSetting('customization.theme', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="modern">Modern</option>
+              <option value="minimal">Minimal</option>
+              <option value="classic">Classic</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Save Button */}
+      <div className="flex justify-end">
+        <button
+          onClick={saveSettings}
+          disabled={isSaving}
+          className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3 px-6 rounded-lg transition-colors"
+        >
+          {isSaving ? 'Saving...' : 'Save Changes'}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function ContentSection({ settings }: { settings: AgentSettings }) {
+  return (
+    <div className="space-y-6">
+      {/* Content Management */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center">
+            <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Scraped Content</h3>
+          </div>
+          <button className="flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+            <RefreshCw className="w-4 h-4 mr-2" />
+            Refresh Content
+          </button>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Homepage Content</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Last updated: 2 hours ago</p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 text-xs rounded-full">
+                Active
+              </span>
+              <button className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300">
+                Edit
+              </button>
+            </div>
+          </div>
+          
+          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Product Pages</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Last updated: 1 day ago</p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="px-2 py-1 bg-yellow-100 dark:bg-yellow-900/30 text-yellow-800 dark:text-yellow-300 text-xs rounded-full">
+                Pending
+              </span>
+              <button className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300">
+                Edit
+              </button>
+            </div>
+          </div>
+          
+          <div className="flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">FAQ Section</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Last updated: 3 days ago</p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="px-2 py-1 bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 text-xs rounded-full">
+                Active
+              </span>
+              <button className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300">
+                Edit
               </button>
             </div>
           </div>
         </div>
-      </header>
+      </div>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Save Message */}
-        {saveMessage && (
-          <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-            <p className="text-blue-800 text-center font-medium">{saveMessage}</p>
+      {/* Knowledge Base */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Knowledge Base</h3>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Add Custom Content
+            </label>
+            <textarea
+              rows={4}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              placeholder="Add additional information for your AI assistant to reference..."
+            />
           </div>
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Main Settings */}
-          <div className="lg:col-span-2 space-y-6">
-            {/* Basic Information */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">Basic Information</h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Domain
-                  </label>
-                  <input
-                    type="text"
-                    value={settings.domain}
-                    onChange={(e) => updateSetting('domain', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    placeholder="your-domain.com"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Voice
-                  </label>
-                  <select
-                    value={settings.voicePreference}
-                    onChange={(e) => updateSetting('voicePreference', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="sarah">Sarah (Female, Professional)</option>
-                    <option value="james">James (Male, Friendly)</option>
-                    <option value="emma">Emma (Female, Warm)</option>
-                  </select>
-                </div>
-              </div>
-              
-              <div className="mt-4">
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  First Message
-                </label>
-                <textarea
-                  value={settings.firstMessage}
-                  onChange={(e) => updateSetting('firstMessage', e.target.value)}
-                  rows={3}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  placeholder="Hi! How can I help you today?"
-                />
-                <p className="text-sm text-gray-500 mt-1">
-                  This is the first message your visitors will hear when they start a voice chat.
-                </p>
-              </div>
-            </div>
-
-            {/* Customization */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <h2 className="text-xl font-semibold text-gray-900 mb-4">Widget Customization</h2>
-              
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Color Theme
-                  </label>
-                  <input
-                    type="color"
-                    value={settings.customization.color}
-                    onChange={(e) => updateSetting('customization.color', e.target.value)}
-                    className="w-full h-10 border border-gray-300 rounded-lg cursor-pointer"
-                  />
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Position
-                  </label>
-                  <select
-                    value={settings.customization.position}
-                    onChange={(e) => updateSetting('customization.position', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="bottom-right">Bottom Right</option>
-                    <option value="bottom-left">Bottom Left</option>
-                    <option value="top-right">Top Right</option>
-                    <option value="top-left">Top Left</option>
-                  </select>
-                </div>
-                
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Theme
-                  </label>
-                  <select
-                    value={settings.customization.theme}
-                    onChange={(e) => updateSetting('customization.theme', e.target.value)}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                  >
-                    <option value="modern">Modern</option>
-                    <option value="minimal">Minimal</option>
-                    <option value="classic">Classic</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* Save Button */}
-            <div className="flex justify-end">
-              <button
-                onClick={saveSettings}
-                disabled={isSaving}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {isSaving ? 'Saving...' : 'Save Changes'}
-              </button>
-            </div>
+          
+          <div className="flex justify-end">
+            <button className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors">
+              Add Content
+            </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
-          {/* Sidebar */}
-          <div className="space-y-6">
-            {/* Widget Code */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Widget Code</h3>
-              
-              <div className="bg-gray-900 rounded-lg p-4 mb-4">
-                <code className="text-green-400 text-sm font-mono break-all">
-                  {getWidgetCode()}
-                </code>
-              </div>
-              
-              <button
-                onClick={copyWidgetCode}
-                className="w-full bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
-              >
-                📋 Copy Code
-              </button>
-              
-              <p className="text-sm text-gray-500 mt-2">
-                Add this code to your website to display the voice chat widget.
-              </p>
-            </div>
+function SettingsSection({ user, signOut, copyWidgetCode, getWidgetCode }: {
+  user: any;
+  signOut: () => void;
+  copyWidgetCode: () => void;
+  getWidgetCode: () => string;
+}) {
+  return (
+    <div className="space-y-6">
+      {/* Widget Integration */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Code className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Integration</h3>
+        </div>
+        
+        <div className="bg-gray-900 rounded-lg p-4 mb-4">
+          <code className="text-green-400 text-sm font-mono break-all">
+            {getWidgetCode()}
+          </code>
+        </div>
+        
+        <button
+          onClick={copyWidgetCode}
+          className="w-full bg-gray-600 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-lg transition-colors"
+        >
+          📋 Copy Widget Code
+        </button>
+        
+        <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
+          Add this code to your website to display the voice chat widget.
+        </p>
+      </div>
 
-            {/* Account Info */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Account Info</h3>
-              
-              <div className="space-y-3">
-                <div>
-                  <span className="text-sm text-gray-500">Plan</span>
-                  <p className="font-medium text-gray-900 capitalize">{settings.plan}</p>
-                </div>
-                
-                <div>
-                  <span className="text-sm text-gray-500">Agent ID</span>
-                  <p className="font-mono text-sm text-gray-900 break-all">{settings.agentId}</p>
-                </div>
-                
-                <div>
-                  <span className="text-sm text-gray-500">Status</span>
-                  <p className="font-medium text-green-600">Active</p>
-                </div>
-              </div>
+      {/* Security Settings */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Security Settings</h3>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Two-Factor Authentication</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Add an extra layer of security to your account</p>
             </div>
-
-            {/* Quick Actions */}
-            <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-              <h3 className="text-lg font-semibold text-gray-900 mb-4">Quick Actions</h3>
-              
-              <div className="space-y-3">
-                <button
-                  onClick={() => window.open('/widget-test.html', '_blank')}
-                  className="w-full bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium py-2 px-4 rounded-lg transition-colors text-left"
-                >
-                  🧪 Test Widget
-                </button>
-                
-                <button className="w-full bg-gray-50 hover:bg-gray-100 text-gray-700 font-medium py-2 px-4 rounded-lg transition-colors text-left">
-                  📊 View Analytics
-                </button>
-                
-                <button className="w-full bg-gray-50 hover:bg-gray-100 text-gray-700 font-medium py-2 px-4 rounded-lg transition-colors text-left">
-                  💬 Conversation History
-                </button>
-              </div>
-            </div>
+            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+              Enable
+            </button>
           </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">API Access</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Manage API keys and access tokens</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              Manage
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Account Actions */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Account Actions</h3>
+        
+        <div className="space-y-4">
+          <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
+            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Export Data</span>
+            <ChevronRight className="w-4 h-4 text-gray-400" />
+          </button>
+          
+          <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
+            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Download Reports</span>
+            <ChevronRight className="w-4 h-4 text-gray-400" />
+          </button>
+          
+          <button
+            onClick={signOut}
+            className="w-full flex items-center justify-center p-3 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 rounded-lg transition-colors"
+          >
+            <LogOut className="w-4 h-4 mr-2" />
+            <span className="font-medium">Sign Out</span>
+          </button>
         </div>
       </div>
     </div>
