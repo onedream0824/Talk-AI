@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { devtools } from 'zustand/middleware';
+import { devtools, persist } from 'zustand/middleware';
 
 export type OnboardingStep = 'landing' | 'lookup' | 'voice-demo' | 'pricing' | 'pay' | 'snippet';
 
@@ -26,6 +26,9 @@ export interface UserData {
   assistantId?: string;
   widgetCode?: string;
   firstMessage?: string;
+  customerEmail?: string;
+  customerName?: string;
+  stripeSessionId?: string;
 }
 
 interface OnboardingState {
@@ -52,7 +55,8 @@ interface OnboardingState {
 
 export const useOnboardingStore = create<OnboardingState>()(
   devtools(
-    (set, get) => ({
+    persist(
+      (set, get) => ({
       // Initial state
       currentStep: 'landing',
       stepIndex: 0,
@@ -142,7 +146,16 @@ export const useOnboardingStore = create<OnboardingState>()(
       }
     }),
     {
-      name: 'onboarding-store'
+      name: 'onboarding-store', // localStorage key
+      partialize: (state) => ({ 
+        userData: state.userData,
+        currentStep: state.currentStep,
+        stepIndex: state.stepIndex 
+      }) // Only persist essential data
     }
-  )
+  ),
+  {
+    name: 'onboarding-devtools'
+  }
+)
 ); 

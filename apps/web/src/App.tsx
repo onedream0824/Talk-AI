@@ -16,6 +16,71 @@ import SnippetStep from './components/steps/SnippetStep';
 
 import './App.css';
 
+// Agent creation function
+async function createAgentAfterPayment(userData: any) {
+  try {
+    console.log('🚀 Creating agent after payment with data:', userData);
+    
+    // First, scrape the domain for content
+    console.log('🔍 Scraping domain:', userData.domain);
+    const scrapeResponse = await fetch('/api/site-scraper', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ domain: userData.domain })
+    });
+    
+    const scrapeData = await scrapeResponse.json();
+    const scrapedContent = scrapeData.content || '';
+    console.log('📄 Scraped content length:', scrapedContent.length);
+    
+    // Create the voice agent
+    const agentResponse = await fetch('/api/create-voice-agent', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        domain: userData.domain,
+        voicePreference: userData.voicePreference || 'sarah',
+        scrapedContent: scrapedContent,
+        plan: userData.selectedPlan || 'starter',
+        userEmail: userData.customerEmail || `user@${userData.domain}`,
+        userName: userData.customerName || 'User'
+      })
+    });
+    
+    if (agentResponse.ok) {
+      const agentData = await agentResponse.json();
+      console.log('✅ Agent created successfully:', agentData);
+      
+      // Update the store with agent information
+      useOnboardingStore.getState().updateUserData({
+        agentId: agentData.agentId,
+        assistantId: agentData.assistantId,
+        widgetCode: agentData.widgetCode,
+        firstMessage: agentData.firstMessage
+      });
+      
+      console.log('✅ Store updated with agent data');
+    } else {
+      const errorText = await agentResponse.text();
+      console.error('❌ Failed to create agent:', {
+        status: agentResponse.status,
+        statusText: agentResponse.statusText,
+        error: errorText
+      });
+    }
+  } catch (error) {
+    console.error('❌ Error creating agent after payment:', {
+      error: error instanceof Error ? error.message : error,
+      stack: error instanceof Error ? error.stack : undefined,
+      userData
+    });
+  }
+}
+
 // Route sync component to keep store in sync with URL
 function RouteSync() {
   const location = useLocation();
@@ -203,23 +268,79 @@ function AppContent() {
             <Route
               path="/snippet"
               element={
-                // Protect snippet page - only accessible after payment
-                useOnboardingStore.getState().userData.paymentStatus === 'completed' ? (
-                  <div className={`content-container snippet-container`}>
-                    <motion.div
-                      initial="initial"
-                      animate="in"
-                      exit="out"
-                      variants={pageVariants}
-                      transition={pageTransition}
-                      className="snippet-step-container"
-                    >
-                      <SnippetStep />
-                    </motion.div>
-                  </div>
-                ) : (
-                  <Navigate to="/" replace />
-                )
+                (() => {
+                  const store = useOnboardingStore.getState();
+                  const urlParams = new URLSearchParams(window.location.search);
+                  const sessionId = urlParams.get('session_id');
+                  
+                  // Debug logging
+                  console.log('🔍 Snippet page debug:');
+                  console.log('  Current URL:', window.location.href);
+                  console.log('  URL search params:', window.location.search);
+                  console.log('  sessionId:', sessionId);
+                  console.log('  paymentStatus:', store.userData.paymentStatus);
+                  console.log('  agentId:', store.userData.agentId);
+                  console.log('  domain:', store.userData.domain);
+                  console.log('  selectedPlan:', store.userData.selectedPlan);
+                  console.log('  voicePreference:', store.userData.voicePreference);
+                  
+                  // Check if userData is empty
+                  const userDataKeys = Object.keys(store.userData);
+                  console.log('  User data keys:', userDataKeys);
+                  console.log('  User data length:', userDataKeys.length);
+                  
+                  // Try to safely stringify user data
+                  try {
+                    console.log('  fullUserData:', JSON.stringify(store.userData, null, 2));
+                  } catch (error) {
+                    console.log('  fullUserData stringify error:', error);
+                    console.log('  fullUserData (raw):', store.userData);
+                  }
+
+                  // If we have a session_id from Stripe, payment was successful
+                  if (sessionId && store.userData.paymentStatus !== 'completed') {
+                    console.log('💳 Processing Stripe success, updating payment status...');
+                    
+                    // Update payment status to completed
+                    useOnboardingStore.getState().updateUserData({ 
+                      paymentStatus: 'completed',
+                      stripeSessionId: sessionId 
+                    });
+                    
+                    // Create agent if not already created and we have the required data
+                    if (!store.userData.agentId && store.userData.domain) {
+                      console.log('🤖 Starting agent creation...');
+                      createAgentAfterPayment(store.userData);
+                    } else {
+                      console.log('⚠️ Agent creation skipped:', {
+                        hasAgentId: !!store.userData.agentId,
+                        hasDomain: !!store.userData.domain,
+                        agentId: store.userData.agentId,
+                        domain: store.userData.domain
+                      });
+                    }
+                  }
+                  
+                  // Allow access if payment is completed OR if we have a session_id from Stripe
+                  const hasAccess = store.userData.paymentStatus === 'completed' || sessionId;
+                  
+                  return hasAccess ? (
+                    <div className={`content-container snippet-container`}>
+                      <motion.div
+                        initial="initial"
+                        animate="in"
+                        exit="out"
+                        variants={pageVariants}
+                        transition={pageTransition}
+                        className="snippet-step-container"
+                      >
+                        <SnippetStep />
+                      </motion.div>
+                    </div>
+                  ) : (
+                    <Navigate to="/" replace />
+                  );
+                })()
               }
             />
           </Routes>
