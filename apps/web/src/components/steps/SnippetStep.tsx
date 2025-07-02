@@ -54,8 +54,11 @@ ${userData.widgetCode}
       const domain = userData.domain || 'your-domain.com';
       const agentId = userData.agentId || `demo_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
       
+      // Use the full API URL for the widget script
+      const apiUrl = import.meta.env.VITE_API_URL || 'https://api.talkai.com';
+      
       const installSnippet = `<!-- TalkAI Voice Widget - Add this ONE line to your website -->
-<script src="/widget.js" data-agent="${agentId}"></script>
+<script src="${apiUrl}/widget.js" data-agent="${agentId}"></script>
 
 <!-- That's it! Your voice assistant will appear as a chat bubble. -->`;
       setSnippet(installSnippet);

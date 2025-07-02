@@ -65,7 +65,7 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     const agentId = `agent_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
 
     // Generate widget code
-    const widgetCode = generateWidgetCode(agentId);
+    const widgetCode = generateWidgetCode(agentId, request);
 
     // Store agent in database using direct table insertion
     try {
@@ -247,6 +247,9 @@ async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promi
   return await response.json();
 }
 
-function generateWidgetCode(agentId: string): string {
-  return `<script src="/widget.js" data-agent="${agentId}"></script>`;
+function generateWidgetCode(agentId: string, request: Request): string {
+  // Dynamically determine API URL from the current request
+  const url = new URL(request.url);
+  const apiUrl = `${url.protocol}//${url.host}`;
+  return `<script src="${apiUrl}/widget.js" data-agent="${agentId}"></script>`;
 } 
