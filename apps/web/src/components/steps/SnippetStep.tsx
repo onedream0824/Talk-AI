@@ -11,6 +11,34 @@ const SnippetStep: React.FC = () => {
   const [snippet, setSnippet] = useState('');
   const [showSignIn, setShowSignIn] = useState(false);
   const [isAuthenticating, setIsAuthenticating] = useState(false);
+  const [isCreatingAgent, setIsCreatingAgent] = useState(false);
+
+  // Check if agent is being created (has session_id but no agentId yet)
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const sessionId = urlParams.get('session_id');
+    
+    if (sessionId && userData.paymentStatus === 'completed' && !userData.agentId) {
+      setIsCreatingAgent(true);
+      
+      // Poll for agent creation completion
+      const checkAgentCreation = setInterval(() => {
+        const currentData = useOnboardingStore.getState().userData;
+        if (currentData.agentId) {
+          setIsCreatingAgent(false);
+          clearInterval(checkAgentCreation);
+        }
+      }, 1000);
+      
+      // Clear interval after 30 seconds (timeout)
+      setTimeout(() => {
+        clearInterval(checkAgentCreation);
+        setIsCreatingAgent(false);
+      }, 30000);
+      
+      return () => clearInterval(checkAgentCreation);
+    }
+  }, [userData.paymentStatus, userData.agentId]);
 
   // Generate installation snippet based on user data
   useEffect(() => {
@@ -85,7 +113,9 @@ ${userData.widgetCode}
     }}>
       {/* Success Header */}
       <div className="text-center" style={{ marginBottom: 'var(--spacing-xl)' }}>
-        <div style={{ fontSize: '4rem', marginBottom: 'var(--spacing-lg)' }}>🎉</div>
+        <div style={{ fontSize: '4rem', marginBottom: 'var(--spacing-lg)' }}>
+          {isCreatingAgent ? '⚡' : '🎉'}
+        </div>
         <h1 style={{ 
           fontSize: 'var(--font-size-4xl)', 
           fontWeight: '700',
@@ -93,7 +123,7 @@ ${userData.widgetCode}
           marginBottom: 'var(--spacing-md)',
           margin: 0
         }}>
-          Your Voice Assistant is Ready!
+          {isCreatingAgent ? 'Creating Your Voice Assistant...' : 'Your Voice Assistant is Ready!'}
         </h1>
         <p style={{ 
           fontSize: 'var(--font-size-xl)', 
@@ -101,7 +131,10 @@ ${userData.widgetCode}
           maxWidth: '600px',
           margin: '0 auto'
         }}>
-          Copy this code snippet and paste it into your website
+          {isCreatingAgent 
+            ? 'Please wait while we set up your personalized AI assistant'
+            : 'Copy this code snippet and paste it into your website'
+          }
         </p>
       </div>
 
@@ -149,8 +182,51 @@ ${userData.widgetCode}
         </div>
       )}
 
+      {/* Loading Indicator */}
+      {isCreatingAgent && (
+        <div style={{
+          background: 'linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)',
+          border: '1px solid #f59e0b',
+          borderRadius: 'var(--border-radius-xl)',
+          padding: 'var(--spacing-xl)',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 'var(--spacing-md)'
+        }}>
+          <div style={{
+            width: '20px',
+            height: '20px',
+            border: '2px solid #f59e0b',
+            borderTop: '2px solid transparent',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite'
+          }} />
+          <div>
+            <h3 style={{ 
+              margin: 0, 
+              fontSize: 'var(--font-size-lg)', 
+              fontWeight: '600',
+              color: 'var(--color-text)'
+            }}>
+              Setting up your AI assistant...
+            </h3>
+            <p style={{ 
+              margin: 0, 
+              fontSize: 'var(--font-size-sm)', 
+              color: 'var(--color-text-muted)' 
+            }}>
+              This may take up to 30 seconds
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* Code Snippet Card */}
-      <div className="card" style={{ overflow: 'hidden' }}>
+      <div className="card" style={{ 
+        overflow: 'hidden',
+        opacity: isCreatingAgent ? 0.6 : 1,
+        pointerEvents: isCreatingAgent ? 'none' : 'auto'
+      }}>
         <div style={{
           backgroundColor: 'var(--color-background-alt)',
           padding: 'var(--spacing-xl)',
@@ -163,14 +239,14 @@ ${userData.widgetCode}
             margin: 0,
             marginBottom: 'var(--spacing-xs)'
           }}>
-            Installation Code
+            {isCreatingAgent ? 'Generating Installation Code...' : 'Installation Code'}
           </h2>
           <p style={{ 
             fontSize: 'var(--font-size-sm)', 
             color: 'var(--color-text-muted)',
             margin: 0
           }}>
-            Add this to your website's HTML
+            {isCreatingAgent ? 'Your code will appear here shortly' : 'Add this to your website\'s HTML'}
           </p>
         </div>
         

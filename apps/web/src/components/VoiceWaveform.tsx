@@ -11,7 +11,6 @@ interface VoiceWaveformProps {
 
 export const VoiceWaveform: React.FC<VoiceWaveformProps> = ({
   isCallActive,
-  volumeLevel = 0,
   onToggleCall,
   size = 80, // Increase to a more reasonable size that will actually be smaller on screen
 }) => {

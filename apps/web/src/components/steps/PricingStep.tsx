@@ -1,201 +1,101 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
+import { CheckCircle, Star, ArrowRight, Mail } from 'lucide-react';
 
 interface PricingPlan {
   id: string;
   name: string;
-  price: number;
-  period: string;
+  dailyPrice: number;
+  monthlyPrice: number;
   conversationLimit: number;
   features: string[];
   recommended: boolean;
   description: string;
+  isEnterprise?: boolean;
 }
 
 export default function PricingStep() {
-
   const navigate = useNavigate();
   const { nextStep, updateUserData, userData } = useOnboardingStore();
   const [selectedPlan, setSelectedPlan] = useState(userData.selectedPlan || '');
 
-  // Simplified competitive pricing with conversation limits
-  const pricingPlans: PricingPlan[] = useMemo(() => {
-    const monthlyVisits = userData.monthlyVisits || 5000;
-    
-    // Fixed pricing tiers based on conversation limits and duration caps
-    if (monthlyVisits < 10000) {
-      // Small sites
-      return [
-        {
-          id: 'starter',
-          name: 'Starter',
-          price: 3,
-          period: '/day',
-          conversationLimit: 100,
-          features: [
-            'Up to 100 conversations/month',
-            'Basic voice customization',
-            'Email support',
-            'Website integration',
-            'Usage analytics'
-          ],
-          recommended: false,
-          description: 'Perfect for small websites and blogs'
-        },
-        {
-          id: 'professional',
-          name: 'Professional',
-          price: 10,
-          period: '/day',
-          conversationLimit: 500,
-          features: [
-            'Up to 500 conversations/month',
-            'Premium voice models',
-            'Priority support',
-            'Custom branding',
-            'Advanced analytics',
-            'API access'
-          ],
-          recommended: true,
-          description: 'Ideal for growing businesses'
-        },
-        {
-          id: 'business',
-          name: 'Business',
-          price: 16,
-          period: '/day',
-          conversationLimit: 1000,
-          features: [
-            'Up to 1,000 conversations/month',
-            'Enterprise voice models',
-            'Dedicated support',
-            'White-label solution',
-            'Advanced API access',
-            'Custom integrations',
-            'Priority processing'
-          ],
-          recommended: false,
-          description: 'Perfect for scaling companies'
-        }
-      ];
-    } else if (monthlyVisits < 100000) {
-      // Medium sites
-      return [
-        {
-          id: 'professional',
-          name: 'Professional',
-          price: 10,
-          period: '/day',
-          conversationLimit: 500,
-          features: [
-            'Up to 500 conversations/month',
-            'Premium voice models',
-            'Priority support',
-            'Custom branding',
-            'Advanced analytics',
-            'API access'
-          ],
-          recommended: false,
-          description: 'For established businesses'
-        },
-        {
-          id: 'business',
-          name: 'Business',
-          price: 16,
-          period: '/day',
-          conversationLimit: 1500,
-          features: [
-            'Up to 1,500 conversations/month',
-            'Enterprise voice models',
-            'Dedicated support',
-            'White-label solution',
-            'Advanced API access',
-            'Custom integrations',
-            'Priority processing'
-          ],
-          recommended: true,
-          description: 'Perfect for scaling companies'
-        },
-        {
-          id: 'enterprise',
-          name: 'Enterprise',
-          price: 30,
-          period: '/day',
-          conversationLimit: 3000,
-          features: [
-            'Up to 3,000 conversations/month',
-            'Custom voice training',
-            '24/7 dedicated support',
-            'Full white-label',
-            'Unlimited API access',
-            'Custom development',
-            'SLA guarantees'
-          ],
-          recommended: false,
-          description: 'For high-volume operations'
-        }
-      ];
-    } else {
-      // High traffic sites
-      return [
-        {
-          id: 'business',
-          name: 'Business',
-          price: 16,
-          period: '/day',
-          conversationLimit: 1500,
-          features: [
-            'Up to 1,500 conversations/month',
-            'Enterprise voice models',
-            'Priority support',
-            'Custom branding',
-            'Advanced analytics',
-            'API access',
-            'Priority processing'
-          ],
-          recommended: false,
-          description: 'Perfect for scaling companies'
-        },
-        {
-          id: 'enterprise',
-          name: 'Enterprise',
-          price: 30,
-          period: '/day',
-          conversationLimit: 5000,
-          features: [
-            'Up to 5,000 conversations/month',
-            'Custom voice training',
-            'Dedicated support team',
-            'White-label solution',
-            'Unlimited API access',
-            'Custom integrations',
-            'SLA guarantees'
-          ],
-          recommended: true,
-          description: 'For enterprise-scale operations'
-        },
-        {
-          id: 'enterprise-plus',
-          name: 'Enterprise Plus',
-          price: 50,
-          period: '/day',
-          conversationLimit: 10000,
-          features: [
-            'Up to 10,000 conversations/month',
-            'Fully custom voice models',
-            '24/7 dedicated support',
-            'Complete white-label',
-            'Unlimited everything',
-            'Custom development team',
-            'Premium SLA'
-          ],
-          recommended: false,
-          description: 'For maximum scale and customization'
-        }
-      ];
+  // Simplified static pricing tiers based on conversation limits
+  const pricingPlans: PricingPlan[] = [
+    {
+      id: 'starter',
+      name: 'Starter',
+      dailyPrice: 5,
+      monthlyPrice: 150,
+      conversationLimit: 100,
+      features: [
+        'Up to 100 conversations/month',
+        'Basic voice customization',
+        'Email support',
+        'Website integration',
+        'Usage analytics',
+        'Standard response time'
+      ],
+      recommended: false,
+      description: 'Perfect for small websites and blogs'
+    },
+    {
+      id: 'professional',
+      name: 'Professional',
+      dailyPrice: 20,
+      monthlyPrice: 600,
+      conversationLimit: 500,
+      features: [
+        'Up to 500 conversations/month',
+        'Premium voice models',
+        'Priority support',
+        'Custom branding',
+        'Advanced analytics',
+        'API access',
+        'Faster response time'
+      ],
+      recommended: true,
+      description: 'Ideal for growing businesses'
+    },
+    {
+      id: 'business',
+      name: 'Business',
+      dailyPrice: 30,
+      monthlyPrice: 900,
+      conversationLimit: 1000,
+      features: [
+        'Up to 1,000 conversations/month',
+        'Enterprise voice models',
+        'Dedicated support',
+        'Custom integrations',
+        'Priority processing',
+        'SLA guarantees'
+      ],
+      recommended: false,
+      description: 'Perfect for scaling companies'
+    },
+    {
+      id: 'enterprise',
+      name: 'Enterprise',
+      dailyPrice: -1, // Contact us
+      monthlyPrice: -1, // Contact us
+      conversationLimit: -1, // Unlimited
+      features: [
+        'Unlimited conversations',
+        'Custom voice training',
+        '24/7 dedicated support',
+        'Full white-label solution',
+        'Unlimited API access',
+        'Custom development',
+        'Premium SLA',
+        'On-premise deployment',
+        'Custom integrations'
+      ],
+      recommended: false,
+      description: 'Custom solutions for enterprise scale',
+      isEnterprise: true
     }
-  }, [userData.monthlyVisits]);
+  ];
 
   const handlePlanSelect = (planId: string) => {
     setSelectedPlan(planId);
@@ -203,81 +103,169 @@ export default function PricingStep() {
   };
 
   const handleContinue = () => {
-    if (selectedPlan) {
+    if (!selectedPlan) return;
+    
+    const plan = pricingPlans.find(p => p.id === selectedPlan);
+    if (!plan) return;
+
+    if (plan.isEnterprise) {
+      // For enterprise, redirect to contact
+      window.location.href = 'mailto:sales@talkai.com?subject=Enterprise%20Plan%20Inquiry&body=Hi,%20I%27m%20interested%20in%20the%20Enterprise%20plan%20for%20my%20domain:%20' + encodeURIComponent(userData.domain || '');
+    } else {
+      // For regular plans, proceed to payment
       nextStep();
       navigate('/pay');
     }
   };
 
-  return (
-    <div className="pricing-step">
-      <div className="pricing-header">
-        <h2>Choose Your Plan</h2>
-        <p>
-          Based on your website traffic ({userData.monthlyVisits?.toLocaleString() || '5,000'} monthly visits),
-          here are our recommended pricing tiers:
-        </p>
-      </div>
+  const formatPrice = (dailyPrice: number, monthlyPrice: number) => {
+    if (dailyPrice === -1) {
+      return 'Contact Us';
+    }
+    return `$${dailyPrice}/day`;
+  };
 
-      <div className="pricing-grid">
-        {pricingPlans.map((plan) => (
-          <div
-            key={plan.id}
-            className={`pricing-card ${selectedPlan === plan.id ? 'selected' : ''} ${
-              plan.recommended ? 'recommended' : ''
-            }`}
-            onClick={() => handlePlanSelect(plan.id)}
-          >
-            {plan.recommended && (
-              <div className="recommended-badge">
-                <span>RECOMMENDED FOR YOU</span>
-              </div>
-            )}
-            
-            <div className="plan-header">
-              <h3>{plan.name}</h3>
-              <p className="plan-description">{plan.description}</p>
-            </div>
+  const formatConversationLimit = (limit: number) => {
+    if (limit === -1) {
+      return 'Unlimited';
+    }
+    return `${limit.toLocaleString()}`;
+  };
 
-            <div className="plan-pricing">
-              <span className="price">${plan.price}</span>
-              <span className="period">{plan.period}</span>
-            </div>
+  // Separate regular plans from enterprise
+  const regularPlans = pricingPlans.filter(plan => !plan.isEnterprise);
+  const enterprisePlan = pricingPlans.find(plan => plan.isEnterprise);
 
-            <div className="plan-limit">
-              {plan.conversationLimit.toLocaleString()} conversations/month
-            </div>
-
-            <ul className="plan-features">
-              {plan.features.map((feature, index) => (
-                <li key={index}>
-                  <span className="checkmark">✓</span>
-                  {feature}
-                </li>
-              ))}
-            </ul>
-
-            {selectedPlan === plan.id && (
-              <div className="selected-indicator">
-                <span className="checkmark">✓ Selected</span>
-              </div>
-            )}
+  const renderPlanCard = (plan: PricingPlan) => (
+    <div
+      key={plan.id}
+      className={`relative bg-gradient-to-br from-white/90 to-purple-50/90 backdrop-blur-sm rounded-xl border-2 transition-all duration-300 hover:shadow-lg cursor-pointer ${
+        selectedPlan === plan.id
+          ? 'border-purple-500 shadow-lg scale-105 ring-2 ring-purple-200'
+          : 'border-gray-200 hover:border-purple-300'
+      } ${plan.recommended ? 'ring-2 ring-purple-400 ring-opacity-50' : ''}`}
+      onClick={() => handlePlanSelect(plan.id)}
+    >
+      {/* Recommended Badge */}
+      {plan.recommended && (
+        <div className="absolute -top-3 left-1/2 transform -translate-x-1/2">
+          <div className="bg-gradient-to-r from-purple-500 to-indigo-500 text-white px-4 py-1 rounded-full text-sm font-medium flex items-center gap-1">
+            <Star className="w-3 h-3" />
+            Recommended
           </div>
-        ))}
-      </div>
+        </div>
+      )}
 
-      <div className="pricing-footer">
-        <p className="pricing-note">
-          All AI costs included • Cancel anytime • No setup fees
-        </p>
-        
-        <button
-          onClick={handleContinue}
-          disabled={!selectedPlan}
-          className="continue-button"
-        >
-          Continue to Payment
-        </button>
+      <div className="p-6 flex flex-col h-full">
+        {/* Plan Header */}
+        <div className="text-center mb-6">
+          <h3 className="text-xl font-bold text-gray-900 mb-2">{plan.name}</h3>
+          <p className="text-sm text-gray-600 mb-4">{plan.description}</p>
+          
+          {/* Pricing */}
+          <div className="mb-4">
+            <span className="text-3xl font-bold text-gray-900">
+              {formatPrice(plan.dailyPrice, plan.monthlyPrice)}
+            </span>
+          </div>
+          
+          {/* Conversation Limit */}
+          <div className="text-sm font-medium text-purple-600">
+            {formatConversationLimit(plan.conversationLimit)} conversations/month
+          </div>
+        </div>
+
+        {/* Features */}
+        <ul className="space-y-2.5 mb-6 flex-grow">
+          {plan.features.map((feature, index) => (
+            <li key={index} className="flex items-start gap-2 text-sm text-gray-600">
+              <CheckCircle className="w-4 h-4 text-green-500 mt-0.5 flex-shrink-0" />
+              <span>{feature}</span>
+            </li>
+          ))}
+        </ul>
+
+        {/* Inline Select Button - Reduced size and consistent alignment */}
+        <div className="mt-auto">
+          <button
+            className={`w-full py-3 px-4 rounded-lg font-medium text-base transition-all duration-300 flex items-center justify-center gap-2 ${
+              selectedPlan === plan.id
+                ? 'bg-gradient-to-r from-green-500 to-green-600 text-white shadow-md'
+                : 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white hover:from-purple-700 hover:to-indigo-700 shadow-md'
+            }`}
+          >
+            {selectedPlan === plan.id ? (
+              <>
+                <CheckCircle className="w-4 h-4" />
+                Selected
+              </>
+            ) : (
+              <>
+                Select Plan
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-indigo-50 p-4">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="text-center mb-8">
+          <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+            Choose Your Plan
+          </h1>
+          <p className="text-lg text-gray-600 max-w-2xl mx-auto">
+            Simple, transparent pricing based on your conversation volume. 
+            Start small and scale as you grow.
+          </p>
+        </div>
+
+        {/* Regular Plans - 3 across */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+          {regularPlans.map(renderPlanCard)}
+        </div>
+
+        {/* Enterprise Plan - Separate Row, Centered */}
+        {enterprisePlan && (
+          <div className="flex justify-center mb-8">
+            <div className="w-full max-w-md">
+              {renderPlanCard(enterprisePlan)}
+            </div>
+          </div>
+        )}
+
+        {/* Continue Button - Only show when plan is selected */}
+        {selectedPlan && (
+          <div className="flex justify-center mb-8">
+            <button
+              onClick={handleContinue}
+              className="bg-gradient-to-r from-purple-600 to-indigo-600 text-white px-8 py-4 rounded-lg font-semibold text-lg hover:from-purple-700 hover:to-indigo-700 transition-all duration-300 flex items-center gap-2 shadow-lg hover:shadow-xl transform hover:scale-105"
+            >
+              {pricingPlans.find(p => p.id === selectedPlan)?.isEnterprise ? (
+                <>
+                  <Mail className="w-5 h-5" />
+                  Contact Sales
+                </>
+              ) : (
+                <>
+                  Continue to Payment
+                  <ArrowRight className="w-5 h-5" />
+                </>
+              )}
+            </button>
+          </div>
+        )}
+
+        {/* Additional Info */}
+        <div className="text-center mt-8 text-sm text-gray-500">
+          <p>All plans include SSL security, 99.9% uptime SLA, and 30-day money-back guarantee</p>
+          <p className="mt-1">Need help choosing? <a href="mailto:support@talkai.com" className="text-purple-600 hover:underline">Contact our team</a></p>
+        </div>
       </div>
     </div>
   );

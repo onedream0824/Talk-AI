@@ -10,7 +10,7 @@ export async function handleStripeCheckout(request: Request, env: Env): Promise<
     }
     
     const clientId = getClientId(request);
-    const isLimited = await isRateLimited(env.CACHE, clientId, 'stripe-checkout', 10, 3600); // 10 requests per hour
+    const isLimited = await isRateLimited(env.CACHE, clientId, 'stripe-checkout', 1000, 3600); // 1000 requests per hour for development
     
     if (isLimited) {
       return errorResponse(
@@ -54,48 +54,100 @@ export async function handleStripeCheckout(request: Request, env: Env): Promise<
 
     // Extract base URL from request for success/cancel URLs
     const url = new URL(request.url);
-    const baseUrl = `${url.protocol}//${url.host}`;
-    
-    // Build success and cancel URLs with siteId
-    const successUrl = `${baseUrl}/payment/success?siteId=${encodeURIComponent(pricePayload.siteId)}&sessionId={CHECKOUT_SESSION_ID}`;
-    const cancelUrl = `${baseUrl}/payment/cancel?siteId=${encodeURIComponent(pricePayload.siteId)}`;
 
-    // Create product name based on plan
-    const productName = `TalkAI ${pricePayload.tier.charAt(0).toUpperCase() + pricePayload.tier.slice(1)} Plan`;
-    const productDescription = `Voice AI chat widget for ${pricePayload.domain} (${pricePayload.voicePreset} voice preset)`;
+    // Use success and cancel URLs from request body, or build defaults
+    const successUrl = body.successUrl || `${url.protocol}//${url.host}/payment/success?siteId=${encodeURIComponent(pricePayload.siteId)}&sessionId={CHECKOUT_SESSION_ID}`;
+    const cancelUrl = body.cancelUrl || `${url.protocol}//${url.host}/payment/cancel?siteId=${encodeURIComponent(pricePayload.siteId)}`;
 
     // Create Stripe checkout session
     let session;
     try {
-      session = await stripeClient.createCheckoutSession({
-        mode: 'payment',
-        line_items: [
-          {
-            price_data: {
-              currency: pricePayload.currency.toLowerCase(),
-              product_data: {
-                name: productName,
-                description: productDescription,
-              },
-              unit_amount: pricePayload.amount, // amount is already in cents
+      // Check if we have a Stripe product ID (new method with real products)
+      if (pricePayload.stripeProductId) {
+        console.log(`Using real Stripe product: ${pricePayload.stripeProductId} for tier: ${pricePayload.tier}`);
+        
+        // Get prices for this product
+        const pricesResponse = await stripeClient.listPricesForProduct(pricePayload.stripeProductId);
+        
+        if (!pricesResponse.data || pricesResponse.data.length === 0) {
+          throw new Error(`No active prices found for product ${pricePayload.stripeProductId}`);
+        }
+
+        // Find the appropriate price - look for recurring prices since this is a subscription service
+        // First try to find a recurring price that matches the monthly amount
+        const selectedPrice = pricesResponse.data.find((price: any) => 
+          price.active && 
+          price.type === 'recurring' && 
+          price.unit_amount === pricePayload.monthlyPrice && 
+          price.recurring?.interval === 'month'
+        ) || pricesResponse.data.find((price: any) => 
+          price.active && 
+          price.type === 'recurring' && 
+          price.recurring?.interval === 'month'
+        ) || pricesResponse.data[0]; // Fallback to first active price
+
+        if (!selectedPrice) {
+          throw new Error(`No suitable price found for product ${pricePayload.stripeProductId}`);
+        }
+
+        console.log(`Using Stripe price ID: ${selectedPrice.id} (${selectedPrice.unit_amount} ${selectedPrice.currency}) - Type: ${selectedPrice.type}`);
+
+        // Create checkout session with existing price ID - use subscription mode for recurring prices
+        const mode = selectedPrice.type === 'recurring' ? 'subscription' : 'payment';
+        
+        session = await stripeClient.createCheckoutSessionWithPriceId({
+          mode: mode,
+          line_items: [
+            {
+              price: selectedPrice.id,
+              quantity: 1,
             },
-            quantity: 1,
+          ],
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+          metadata: {
+            siteId: pricePayload.siteId,
+            domain: pricePayload.domain,
+            tier: pricePayload.tier,
+            stripeProductId: pricePayload.stripeProductId,
+            stripePriceId: selectedPrice.id,
           },
-        ],
-        success_url: successUrl,
-        cancel_url: cancelUrl,
-        metadata: {
-          siteId: pricePayload.siteId,
-          vapiPlanId: pricePayload.vapiPlanId,
-          domain: pricePayload.domain,
-          tier: pricePayload.tier,
-          voicePreset: pricePayload.voicePreset,
-        },
-      });
+        });
+      } else {
+        // Fallback to legacy method (creating price on-the-fly)
+        console.log(`Using legacy pricing method for tier: ${pricePayload.tier}`);
+        
+        const productName = `TalkAI ${pricePayload.tier.charAt(0).toUpperCase() + pricePayload.tier.slice(1)} Plan`;
+        const productDescription = `Voice AI chat widget for ${pricePayload.domain}`;
+
+        session = await stripeClient.createCheckoutSession({
+          mode: 'payment',
+          line_items: [
+            {
+              price_data: {
+                currency: 'usd',
+                product_data: {
+                  name: productName,
+                  description: productDescription,
+                },
+                unit_amount: pricePayload.monthlyPrice, // Use monthly price
+              },
+              quantity: 1,
+            },
+          ],
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+          metadata: {
+            siteId: pricePayload.siteId,
+            domain: pricePayload.domain,
+            tier: pricePayload.tier,
+          },
+        });
+      }
     } catch (error) {
       console.error('Stripe checkout session creation failed:', error);
       return errorResponse(
-        'Failed to create payment session. Please try again.',
+        `Failed to create payment session: ${error instanceof Error ? error.message : 'Unknown error'}`,
         500
       );
     }

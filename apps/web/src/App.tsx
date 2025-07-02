@@ -23,12 +23,11 @@ async function createAgentAfterPayment(userData: any) {
     
     // First, scrape the domain for content
     console.log('🔍 Scraping domain:', userData.domain);
-    const scrapeResponse = await fetch('/api/site-scraper', {
-      method: 'POST',
+    const scrapeResponse = await fetch(`/api/scrape?domain=${encodeURIComponent(userData.domain)}`, {
+      method: 'GET',
       headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ domain: userData.domain })
+        'Accept': 'application/json',
+      }
     });
     
     const scrapeData = await scrapeResponse.json();
@@ -307,17 +306,13 @@ function AppContent() {
                       stripeSessionId: sessionId 
                     });
                     
-                    // Create agent if not already created and we have the required data
-                    if (!store.userData.agentId && store.userData.domain) {
-                      console.log('🤖 Starting agent creation...');
+                    // Always attempt to create/update the database record when returning from Stripe
+                    // The store might have cached data from a failed previous attempt
+                    if (store.userData.domain) {
+                      console.log('🤖 Starting agent creation/verification...');
                       createAgentAfterPayment(store.userData);
                     } else {
-                      console.log('⚠️ Agent creation skipped:', {
-                        hasAgentId: !!store.userData.agentId,
-                        hasDomain: !!store.userData.domain,
-                        agentId: store.userData.agentId,
-                        domain: store.userData.domain
-                      });
+                      console.log('⚠️ Agent creation skipped: No domain available');
                     }
                   }
                   

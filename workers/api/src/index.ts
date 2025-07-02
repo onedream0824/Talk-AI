@@ -22,6 +22,12 @@ import { handleWidgetAnalytics } from './handlers/widgetAnalytics';
 import { handlePricing } from './handlers/pricing';
 import { handleStripeCheckout } from './handlers/stripeCheckout';
 import { handleStripeWebhook } from './handlers/stripeWebhook';
+import { handleDemoWebSocket } from './handlers/demoWebSocket';
+import { handleSnippet } from './handlers/snippet';
+import { handleVapiCalls } from './handlers/vapiCalls';
+
+// Export Durable Objects
+export { AgentConfig } from './durable-objects/AgentConfig';
 
 export default {
 	async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -148,6 +154,34 @@ export default {
 			return await handleStripeWebhook(request, env);
 		}
 		
+		if (url.pathname === '/api/snippet' && request.method === 'GET') {
+			const response = await handleSnippet(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		if (url.pathname === '/api/vapi/calls' && request.method === 'GET') {
+			const response = await handleVapiCalls(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// Demo WebSocket proxy endpoint
+		if (url.pathname.startsWith('/api/demo/') && request.headers.get('Upgrade') === 'websocket') {
+			// WebSocket upgrades don't need CORS headers
+			return await handleDemoWebSocket(request, env);
+		}
+		
 		// Health check endpoint
 		if (url.pathname === '/health' && request.method === 'GET') {
 			return new Response(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }), {
@@ -172,7 +206,7 @@ export default {
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /health'
+			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, WS /api/demo/:nonce, GET /health'
 		}), {
 			status: 404,
 			headers: {

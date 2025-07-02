@@ -58,8 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               first_message: userData.firstMessage || `Hi! I'm the voice assistant for ${userData.domain}. How can I help you today?`,
               plan: userData.selectedPlan || 'starter',
               status: 'active',
-              widget_code: userData.widgetCode || '',
-              scraped_content: userData.scrapedContent || ''
+              widget_code: userData.widgetCode || ''
             });
           
           if (error) {

@@ -18,7 +18,13 @@ import {
   Code,
   BarChart3,
   RefreshCw,
-  Shield
+  Shield,
+  Clock,
+  Phone,
+  Star,
+  TrendingUp,
+  TrendingDown,
+  Minus
 } from 'lucide-react';
 
 interface AgentSettings {
@@ -35,7 +41,7 @@ interface AgentSettings {
   plan: string;
 }
 
-type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'settings';
+type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'settings';
 
 interface SidebarItem {
   id: DashboardSection;
@@ -49,6 +55,7 @@ const sidebarItems: SidebarItem[] = [
   { id: 'profile', label: 'Profile', icon: User, description: 'Manage your account profile' },
   { id: 'agent', label: 'Voice Agent', icon: Bot, description: 'Configure your AI assistant' },
   { id: 'content', label: 'Content', icon: FileText, description: 'Manage scraped content and knowledge base' },
+  { id: 'conversations', label: 'Conversations', icon: MessageCircle, description: 'View conversation history and analytics' },
   { id: 'settings', label: 'Settings', icon: Settings, description: 'Application and security settings' }
 ];
 
@@ -203,6 +210,8 @@ export default function Dashboard() {
         return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} />;
       case 'content':
         return <ContentSection settings={settings} />;
+      case 'conversations':
+        return <ConversationsSection settings={settings} />;
       case 'settings':
         return <SettingsSection user={user} signOut={signOut} copyWidgetCode={copyWidgetCode} getWidgetCode={getWidgetCode} />;
       default:
@@ -229,7 +238,7 @@ export default function Dashboard() {
           {/* Sidebar Header */}
           <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
             <h1 className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
-              TalkAI Dashboard
+              Talk AI Dashboard
             </h1>
             <button
               onClick={() => setSidebarOpen(false)}
@@ -751,6 +760,267 @@ function ContentSection({ settings }: { settings: AgentSettings }) {
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ConversationsSection({ settings }: { settings: AgentSettings }) {
+  const [conversations, setConversations] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  // Fetch conversations from VAPI
+  const fetchConversations = async (cursor?: string) => {
+    try {
+      if (!settings.assistantId) {
+        throw new Error('No assistant ID available');
+      }
+
+      const response = await fetch(`/api/vapi/calls?assistantId=${settings.assistantId}${cursor ? `&cursor=${cursor}` : ''}`, {
+        headers: {
+          'Accept': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch conversations: ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      
+      if (cursor) {
+        // Append to existing conversations (pagination)
+        setConversations(prev => [...prev, ...(data.calls || [])]);
+      } else {
+        // Replace conversations (initial load)
+        setConversations(data.calls || []);
+      }
+      
+      setNextCursor(data.nextCursor || null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load conversations');
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  };
+
+  // Load more conversations
+  const loadMore = () => {
+    if (nextCursor && !loadingMore) {
+      setLoadingMore(true);
+      fetchConversations(nextCursor);
+    }
+  };
+
+  // Get sentiment badge
+  const getSentimentBadge = (sentiment?: string) => {
+    switch (sentiment?.toLowerCase()) {
+      case 'positive':
+        return (
+          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+            <TrendingUp className="w-3 h-3 mr-1" />
+            Positive
+          </span>
+        );
+      case 'negative':
+        return (
+          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800">
+            <TrendingDown className="w-3 h-3 mr-1" />
+            Negative
+          </span>
+        );
+      case 'neutral':
+        return (
+          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+            <Minus className="w-3 h-3 mr-1" />
+            Neutral
+          </span>
+        );
+      default:
+        return (
+          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+            <Star className="w-3 h-3 mr-1" />
+            Unknown
+          </span>
+        );
+    }
+  };
+
+  // Format duration
+  const formatDuration = (seconds?: number) => {
+    if (!seconds) return '0s';
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+  };
+
+  // Format date
+  const formatDate = (dateString?: string) => {
+    if (!dateString) return 'Unknown';
+    return new Date(dateString).toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  };
+
+  useEffect(() => {
+    fetchConversations();
+  }, [settings.assistantId]);
+
+  if (loading) {
+    return (
+      <div className="space-y-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-8">
+          <div className="flex items-center justify-center">
+            <RefreshCw className="w-6 h-6 animate-spin text-purple-600" />
+            <span className="ml-2 text-gray-600 dark:text-gray-400">Loading conversations...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-8">
+          <div className="text-center">
+            <div className="p-3 rounded-lg bg-red-100 dark:bg-red-900/30 inline-block mb-4">
+              <MessageCircle className="w-6 h-6 text-red-600 dark:text-red-400" />
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">Error Loading Conversations</h3>
+            <p className="text-gray-600 dark:text-gray-400 mb-4">{error}</p>
+            <button 
+              onClick={() => {
+                setError(null);
+                setLoading(true);
+                fetchConversations();
+              }}
+              className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+            >
+              Retry
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Conversation History</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+              View and analyze your voice assistant conversations
+            </p>
+          </div>
+          <div className="text-right">
+            <div className="text-2xl font-bold text-purple-600">{conversations.length}</div>
+            <div className="text-xs text-gray-500 dark:text-gray-400">Total conversations</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Conversations List */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
+        {conversations.length === 0 ? (
+          <div className="p-8 text-center">
+            <div className="p-3 rounded-lg bg-gray-100 dark:bg-gray-700 inline-block mb-4">
+              <MessageCircle className="w-6 h-6 text-gray-400" />
+            </div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">No Conversations Yet</h3>
+            <p className="text-gray-600 dark:text-gray-400">
+              Once visitors start using your voice assistant, their conversations will appear here.
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-gray-200 dark:divide-gray-700">
+            {conversations.map((call, index) => (
+              <div key={call.id || index} className="p-6 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors">
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center space-x-3 mb-2">
+                      <Phone className="w-4 h-4 text-purple-600" />
+                      <span className="font-medium text-gray-900 dark:text-gray-100">
+                        Call #{call.id?.slice(-8) || 'Unknown'}
+                      </span>
+                      {getSentimentBadge(call.sentiment)}
+                      <span className={`px-2 py-1 rounded-full text-xs font-medium ${
+                        call.status === 'completed' 
+                          ? 'bg-green-100 text-green-800' 
+                          : call.status === 'failed'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-yellow-100 text-yellow-800'
+                      }`}>
+                        {call.status || 'unknown'}
+                      </span>
+                    </div>
+                    
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm text-gray-600 dark:text-gray-400">
+                      <div>
+                        <span className="font-medium">Duration:</span>
+                        <div className="flex items-center mt-1">
+                          <Clock className="w-3 h-3 mr-1" />
+                          {formatDuration(call.duration)}
+                        </div>
+                      </div>
+                      <div>
+                        <span className="font-medium">Started:</span>
+                        <div className="mt-1">{formatDate(call.createdAt || call.startedAt)}</div>
+                      </div>
+                      <div>
+                        <span className="font-medium">Cost:</span>
+                        <div className="mt-1">${(call.cost || 0).toFixed(3)}</div>
+                      </div>
+                      <div>
+                        <span className="font-medium">Messages:</span>
+                        <div className="mt-1">{call.messages?.length || 0} messages</div>
+                      </div>
+                    </div>
+
+                    {call.transcript && (
+                      <div className="mt-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                        <span className="text-xs font-medium text-gray-700 dark:text-gray-300 uppercase tracking-wide">Transcript Preview</span>
+                        <p className="text-sm text-gray-600 dark:text-gray-400 mt-1 line-clamp-2">
+                          {call.transcript.slice(0, 150)}...
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Load More Button */}
+        {nextCursor && (
+          <div className="p-6 border-t border-gray-200 dark:border-gray-700">
+            <button
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center justify-center"
+            >
+              {loadingMore ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin mr-2" />
+                  Loading...
+                </>
+              ) : (
+                'Load More Conversations'
+              )}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

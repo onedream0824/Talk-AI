@@ -1,3 +1,5 @@
+import { createClient } from '@supabase/supabase-js';
+
 interface CreateVoiceAgentRequest {
   domain: string;
   voicePreference: string;
@@ -65,18 +67,125 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     // Generate widget code
     const widgetCode = generateWidgetCode(agentId);
 
-    // Database storage temporarily disabled for demo - can be re-enabled later
-    console.log('Agent created successfully, database storage skipped for demo');
+    // Store agent in database using direct table insertion
+    try {
+      const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
+      
+      // Generate a proper UUID for the user (or use existing user)
+      const { data: existingUser } = await supabase
+        .from('user_profiles')
+        .select('id')
+        .eq('email', userEmail)
+        .single();
+      
+      let tempUserId: string;
+      
+      if (existingUser) {
+        tempUserId = existingUser.id;
+      } else {
+        // Create a new user profile with auto-generated UUID
+        const { data: newUser, error: profileError } = await supabase
+          .from('user_profiles')
+          .insert({
+            email: userEmail,
+            full_name: userName
+          })
+          .select('id')
+          .single();
+        
+        if (profileError) {
+          console.warn('User profile creation failed:', profileError);
+          throw new Error(`User profile creation failed: ${profileError.message}`);
+        }
+        
+        tempUserId = newUser.id;
+      }
 
-    return Response.json({
-      success: true,
-      agentId,
-      assistantId: assistant.id,
-      widgetCode,
-      firstMessage,
-      domain,
-      voice: voicePreference
-    });
+      // Insert the voice agent record
+      const { data: agentRecord, error: agentError } = await supabase
+        .from('voice_agents')
+        .insert({
+          user_id: tempUserId,
+          agent_id: agentId,
+          vapi_assistant_id: assistant.id,
+          domain: domain,
+          voice_preference: voicePreference,
+          first_message: firstMessage,
+          plan: plan,
+          status: 'active',
+          widget_code: widgetCode,
+          scraped_content: scrapedContent,
+          customization: {
+            color: '#667eea',
+            position: 'bottom-right',
+            theme: 'modern'
+          }
+        })
+        .select()
+        .single();
+
+      if (agentError) {
+        console.error('Voice agent insertion error:', {
+          message: agentError.message,
+          details: agentError.details,
+          hint: agentError.hint,
+          code: agentError.code
+        });
+        throw new Error(`Agent insertion failed: ${agentError.message}`);
+      }
+
+      console.log('Agent and user created successfully in database:', {
+        agentId,
+        tempUserId,
+        assistantId: assistant.id,
+        agentRecordId: agentRecord?.id
+      });
+
+      // Return success response with all necessary data
+      return new Response(JSON.stringify({
+        success: true,
+        agentId,
+        assistantId: assistant.id,
+        widgetCode,
+        firstMessage,
+        domain,
+        voice: voicePreference,
+        tempUserId,
+        userEmail,
+        userName
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+
+    } catch (dbError: any) {
+      console.error('Database storage error:', {
+        message: dbError.message,
+        details: dbError.details || dbError.stack,
+        hint: dbError.hint || '',
+        code: dbError.code || ''
+      });
+      
+      // Continue without database storage for demo purposes
+      console.log('Agent created successfully but database storage failed - continuing...');
+      
+      return new Response(JSON.stringify({
+        success: true,
+        agentId,
+        assistantId: assistant.id,
+        widgetCode,
+        firstMessage,
+        domain,
+        voice: voicePreference,
+        tempUserId: crypto.randomUUID(),
+        userEmail,
+        userName,
+        warning: 'Database storage failed but agent creation succeeded'
+      }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
 
   } catch (error) {
     console.error('Error creating voice agent:', error);

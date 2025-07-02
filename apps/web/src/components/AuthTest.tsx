@@ -5,7 +5,7 @@ export default function AuthTest() {
 
   const handleGoogleSignIn = async () => {
     try {
-      await signIn('google')
+      await signIn()
     } catch (err) {
       alert('Sign-in failed: ' + (err as Error).message)
     }

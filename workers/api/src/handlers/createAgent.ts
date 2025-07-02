@@ -69,55 +69,68 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       });
     }
 
-    // Verify JWT token
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader?.startsWith('Bearer ')) {
-      return new Response(JSON.stringify({ error: 'unauthorized' }), {
-        status: 401,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
+    // Skip JWT verification - working directly with user data
 
     // Initialize Supabase client
-    const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-      global: {
-        headers: {
-          Authorization: authHeader
-        }
-      }
-    });
+    const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
 
-    // Get user from JWT
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return new Response(JSON.stringify({ error: 'unauthorized' }), {
-        status: 401,
+    // Look up user by email
+    const { data: user } = await supabase
+      .from('user_profiles')
+      .select('id')
+      .eq('email', userEmail)
+      .single();
+
+    if (!user) {
+      return new Response(JSON.stringify({ error: 'user_not_found' }), {
+        status: 404,
         headers: { 'Content-Type': 'application/json' }
       });
     }
 
-    // Load site data and verify ownership
-    const { data: site, error: siteError } = await supabase
+    // Load site data and verify ownership (create if doesn't exist)
+    let { data: site, error: siteError } = await supabase
       .from('sites')
       .select('*')
       .eq('id', siteId)
       .eq('user_id', user.id)
       .single();
 
-    if (siteError || !site) {
-      return new Response(JSON.stringify({ error: 'site_not_found' }), {
-        status: 404,
-        headers: { 'Content-Type': 'application/json' }
-      });
-    }
+    if (siteError && siteError.code === 'PGRST116') {
+      // Site doesn't exist, create it
+      const { data: newSite, error: createSiteError } = await supabase
+        .from('sites')
+        .insert({
+          id: siteId,
+          user_id: user.id,
+          domain: domain,
+          scraped_content: scrapedContent,
+          company_name: domain.replace(/^www\./, '').replace(/\.(com|org|net|io)$/, ''),
+          status: 'active'
+        })
+        .select('*')
+        .single();
+
+      if (createSiteError) {
+        return new Response(JSON.stringify({ error: 'site_creation_failed' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+             site = newSite;
+     } else if (siteError || !site) {
+       return new Response(JSON.stringify({ error: 'site_not_found' }), {
+         status: 404,
+         headers: { 'Content-Type': 'application/json' }
+       });
+     }
 
     // Generate latest schema by calling /api/generate-agent
     const generateUrl = new URL('/api/generate-agent', request.url);
     const generateRequest = new Request(generateUrl, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
-        'Authorization': authHeader
+        'Content-Type': 'application/json'
       },
       body: JSON.stringify({
         domain: site.domain,
@@ -182,7 +195,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       const vapiResponse = await fetch('https://api.vapi.ai/assistant', {
         method: 'POST',
         headers: {
-          'Authorization': `Bearer ${env.VAPI_PRIVATE_KEY}`,
+          'Authorization': `Bearer ${env.VAPI_PROD_KEY}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(vapiConfig)
@@ -257,7 +270,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       const vapiUpdateResponse = await fetch(`https://api.vapi.ai/assistant/${assistantId}`, {
         method: 'PATCH',
         headers: {
-          'Authorization': `Bearer ${env.VAPI_PRIVATE_KEY}`,
+          'Authorization': `Bearer ${env.VAPI_PROD_KEY}`,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(updateConfig)

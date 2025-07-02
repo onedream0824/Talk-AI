@@ -67,7 +67,7 @@ export function AgentDemoPanel() {
   const [scrapedContent, setScrapedContent] = useState<string | null>(null);
   const { userData } = useOnboardingStore();
   const [callStatus, setCallStatus] = useState<CallStatus>('disconnected');
-  const [volumeLevel, setVolumeLevel] = useState(0);
+  const [volumeLevel] = useState(0);
 
   // Load scraped content
   useEffect(() => {
@@ -297,13 +297,50 @@ export function AgentDemoPanel() {
   }, []);
 
   return (
-    <div style={{ display: 'flex', justifyContent: 'center', width: '100%' }}>
+    <div className="flex flex-col items-center w-full space-y-4">
+      {/* Error Display */}
+      {error && (
+        <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3 text-red-700 dark:text-red-300 text-sm max-w-md text-center">
+          {error}
+        </div>
+      )}
+      
+      {/* Loading State */}
+      {isLoading && (
+        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3 text-blue-700 dark:text-blue-300 text-sm">
+          Loading voice SDK...
+        </div>
+      )}
+      
+      {/* Call Status */}
+      {callStatus !== 'disconnected' && (
+        <div className={`px-3 py-1 rounded-full text-sm font-medium ${
+          callStatus === 'connecting' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300' :
+          callStatus === 'connected' ? 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300' :
+          callStatus === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-300' :
+          'bg-gray-100 text-gray-800 dark:bg-gray-900/20 dark:text-gray-300'
+        }`}>
+          {callStatus === 'connecting' && '🔄 Connecting...'}
+          {callStatus === 'connected' && '🟢 Connected'}
+          {callStatus === 'error' && '❌ Connection Error'}
+        </div>
+      )}
+      
+      {/* Voice Waveform */}
       <VoiceWaveform
         isCallActive={isCallActive}
         volumeLevel={volumeLevel}
         onToggleCall={handleToggleCall}
         size={120}
       />
+      
+      {/* Instructions */}
+      <p className="text-gray-600 dark:text-gray-300 text-sm text-center max-w-md">
+        {isCallActive 
+          ? "Click the button above to end the call, or just start talking!" 
+          : "Click the microphone to start a voice conversation with your AI assistant"
+        }
+      </p>
     </div>
   );
 } 

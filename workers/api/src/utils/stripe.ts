@@ -31,6 +31,7 @@ export class StripeClient {
     return response.json();
   }
 
+  // Legacy method: Create checkout session with price_data (on-the-fly pricing)
   async createCheckoutSession(params: {
     line_items: Array<{
       price_data: {
@@ -76,6 +77,61 @@ export class StripeClient {
     return this.request('/checkout/sessions', {
       method: 'POST',
       body,
+    });
+  }
+
+  // New method: Create checkout session with existing Stripe price IDs
+  async createCheckoutSessionWithPriceId(params: {
+    line_items: Array<{
+      price: string; // Existing Stripe price ID
+      quantity: number;
+    }>;
+    mode: 'payment' | 'subscription';
+    success_url: string;
+    cancel_url: string;
+    metadata?: Record<string, string>;
+  }): Promise<{ id: string; url: string }> {
+    const body = new URLSearchParams();
+    
+    // Add line items with price IDs
+    params.line_items.forEach((item, index) => {
+      body.append(`line_items[${index}][price]`, item.price);
+      body.append(`line_items[${index}][quantity]`, item.quantity.toString());
+    });
+
+    // Add other parameters
+    body.append('mode', params.mode);
+    body.append('success_url', params.success_url);
+    body.append('cancel_url', params.cancel_url);
+
+    // Add metadata
+    if (params.metadata) {
+      Object.entries(params.metadata).forEach(([key, value]) => {
+        body.append(`metadata[${key}]`, value);
+      });
+    }
+
+    return this.request('/checkout/sessions', {
+      method: 'POST',
+      body,
+    });
+  }
+
+  // List prices for a specific product
+  async listPricesForProduct(productId: string): Promise<any> {
+    const body = new URLSearchParams();
+    body.append('product', productId);
+    body.append('active', 'true');
+    
+    return this.request('/prices?' + body.toString(), {
+      method: 'GET',
+    });
+  }
+
+  // Get product details
+  async getProduct(productId: string): Promise<any> {
+    return this.request(`/products/${productId}`, {
+      method: 'GET',
     });
   }
 
@@ -127,6 +183,10 @@ export class StripeClient {
 
 // Initialize Stripe client
 export function createStripeClient(env: Env): StripeClient {
+  console.log('createStripeClient - Available env keys:', Object.keys(env));
+  console.log('createStripeClient - STRIPE_SECRET_KEY available:', !!env.STRIPE_SECRET_KEY);
+  console.log('createStripeClient - STRIPE_KEY available:', !!env.STRIPE_KEY);
+  
   const secretKey = env.STRIPE_SECRET_KEY || env.STRIPE_KEY;
   if (!secretKey) {
     throw new Error('STRIPE_SECRET_KEY environment variable is required');
@@ -136,6 +196,8 @@ export function createStripeClient(env: Env): StripeClient {
 
 // Verify price JWT and extract payload
 export async function verifyPriceJWT(token: string, env: Env): Promise<PricePayload> {
+  console.log('verifyPriceJWT - JWT_SECRET available:', !!env.JWT_SECRET, 'Length:', env.JWT_SECRET?.length || 0);
+  
   if (!env.JWT_SECRET) {
     throw new Error('JWT_SECRET environment variable is required');
   }
@@ -150,7 +212,7 @@ export async function verifyPriceJWT(token: string, env: Env): Promise<PricePayl
     const payload = result.payload as PricePayload;
 
     // Validate required fields
-    if (!payload.domain || !payload.amount || !payload.currency || !payload.vapiPlanId || !payload.siteId) {
+    if (!payload.domain || !payload.tier || !payload.siteId) {
       throw new Error('Invalid price token: missing required fields');
     }
 

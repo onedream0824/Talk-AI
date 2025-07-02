@@ -97,32 +97,32 @@ export interface ConversationFlow {
 // Pricing Engine Types
 export interface PricingRequest {
   domain: string;
-  voicePreset: 'standard' | 'neural' | 'premium';
+  selectedPlan: 'starter' | 'professional' | 'business' | 'enterprise';
 }
 
 export interface PricingResponse {
   domain: string;
-  monthlyVisits: number;
-  tier: 'starter' | 'growth' | 'scale';
-  voicePreset: 'standard' | 'neural' | 'premium';
-  basePrice: number;
-  finalPrice: number;
-  multiplier: number;
-  priceJWT: string;
+  tier: 'starter' | 'professional' | 'business' | 'enterprise';
+  conversationLimit: number; // -1 for unlimited (enterprise)
+  dailyPrice: number; // in cents, -1 for contact us
+  monthlyPrice: number; // in cents, -1 for contact us
+  description: string;
+  isEnterprise: boolean;
+  contactRequired: boolean;
+  priceJWT: string | null; // null for enterprise
+  stripeProductId?: string; // Added for real Stripe integration
 }
 
 export interface PricingTier {
-  name: 'starter' | 'growth' | 'scale';
-  minVisits: number;
-  maxVisits: number;
-  basePrice: number; // in cents
+  name: 'starter' | 'professional' | 'business' | 'enterprise';
+  conversationLimit: number; // -1 for unlimited
+  dailyPrice: number; // in cents, -1 for contact us
+  monthlyPrice: number; // in cents, -1 for contact us
+  description: string;
+  stripeProductId?: string; // Added for real Stripe product integration
 }
 
-export interface VoicePresetMultiplier {
-  standard: number;
-  neural: number;
-  premium: number;
-}
+
 
 // Stripe-related types
 export interface StripeCheckoutRequest {
@@ -143,11 +143,13 @@ export interface PricePayload {
   tier: string;
   voicePreset: string;
   exp: number; // expiration timestamp
+  stripeProductId?: string; // Added for real Stripe product integration
 }
 
 // Cloudflare Worker environment bindings
 export interface Env {
   CACHE?: KVNamespace;
+  AGENT_CONFIG?: DurableObjectNamespace;
   VAPI_PROD_KEY?: string;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
@@ -158,4 +160,6 @@ export interface Env {
   OPENAI_API_KEY?: string;
   JWT_SECRET?: string;
   PROVISION_QUEUE?: Queue;
+  DEMO_ASSISTANT_ID?: string;
+  HMAC_SECRET?: string;
 } 

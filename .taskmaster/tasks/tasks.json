@@ -268,7 +268,7 @@
             "dependencies": [
               2
             ],
-            "details": "Validate preset input, perform multiplier calculation with precise decimals, and round to currency’s minor units.",
+            "details": "Validate preset input, perform multiplier calculation with precise decimals, and round to currency’s minor units.\n<info added on 2025-06-30T06:02:48.302Z>\nIncorporate UI flow and style adjustments:\n\n• Disable automatic page redirection after plan selection; surface a “Continue” CTA that users must click to proceed.  \n• Update plan cards to indicate “Selected” state and conditionally render the Continue button only after a plan is chosen.  \n• For Enterprise tier, invoke email-contact logic exclusively when the Continue button is clicked, not on selection.  \n• Strip monthly price (~$X/month) line from plan cards.  \n• Shrink “Select Plan” buttons to py-3 px-4 text-base and align them using flexbox (flex-grow on feature list, mt-auto on buttons).  \n• Revise Business plan feature list: remove “White-label solution” and “Advanced API access”.\n</info added on 2025-06-30T06:02:48.302Z>",
             "status": "done",
             "testStrategy": "Unit tests for each preset ensuring correct multiplier and rounding."
           },
@@ -406,7 +406,7 @@
           1,
           2
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -420,7 +420,7 @@
           6,
           7
         ],
-        "status": "in-progress",
+        "status": "done",
         "subtasks": [
           {
             "id": 1,
@@ -472,8 +472,8 @@
               2,
               4
             ],
-            "details": "• Use Stripe CLI to create a session, complete checkout, and send webhooks.\n• Confirm queue message leads to mock provisioning consumer.\n• Inject fault cases (invalid JWT, signature mismatch, Stripe downtime) and assert correct HTTP status codes and log outputs.\n• Integrate Sentry or Worker logger for uncaught exceptions, redacting PII.",
-            "status": "in-progress",
+            "details": "• Use Stripe CLI to create a session, complete checkout, and send webhooks.\n• Confirm queue message leads to mock provisioning consumer.\n• Inject fault cases (invalid JWT, signature mismatch, Stripe downtime) and assert correct HTTP status codes and log outputs.\n• Integrate Sentry or Worker logger for uncaught exceptions, redacting PII.\n<info added on 2025-06-30T06:16:03.333Z>\nIntegrated real Stripe product workflow and finalized E2E error-handling tests\n\n• Added stripeProductId to all pricing-related types and embedded in JWT payloads  \n• Populated PRICING_TIERS with live product IDs (Starter: prod_Safgj38g956f1q, Professional: prod_SafgtkMbkPpjSh, Business: prod_SafhQrdJwv577g)  \n• stripe.ts: new helpers createCheckoutSessionWithPriceId, listPricesForProduct, getProduct for seamless live-price usage  \n• stripeCheckout handler now auto-detects live vs legacy pricing, fetches correct price IDs, builds sessions with enriched metadata (stripeProductId & stripePriceId) and falls back gracefully when needed  \n• Implemented “Smart Price Selection” to locate the one-time price matching the monthly tier, preserving backwards compatibility  \n• Hardened error handling (missing/invalid IDs, Stripe failures) with detailed messages and Sentry-ready logging; rate limiting and JWT validation kept intact  \n• Validated full flow: plan selection → JWT → live price lookup → checkout session → webhook queue message → mock provisioning consumer  \n• All scenarios (success, invalid JWT, signature mismatch, Stripe downtime) produce correct HTTP codes and logged output\n</info added on 2025-06-30T06:16:03.333Z>",
+            "status": "done",
             "testStrategy": "Automated integration script spins up local-miniflare, runs payment flow, and asserts: 1) checkout endpoint 200, 2) webhook verified, 3) provisioning job enqueued, 4) no unhandled rejections."
           }
         ]
@@ -489,7 +489,7 @@
           11,
           5
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -502,7 +502,7 @@
         "dependencies": [
           12
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -597,7 +597,7 @@
           15,
           12
         ],
-        "status": "pending",
+        "status": "in-progress",
         "subtasks": []
       },
       {
@@ -850,7 +850,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-06-29T06:58:04.078Z",
+      "updated": "2025-07-01T06:35:34.725Z",
       "description": "Tasks for master context"
     }
   }

@@ -23,6 +23,24 @@ function base64UrlEncode(data: string): string {
 }
 
 /**
+ * Base64 URL decode to ArrayBuffer (for binary data like signatures)
+ */
+function base64UrlDecodeToArrayBuffer(data: string): ArrayBuffer {
+  // Add padding if needed
+  const padded = data + '='.repeat((4 - data.length % 4) % 4);
+  // Convert base64url to regular base64
+  const base64 = padded.replace(/-/g, '+').replace(/_/g, '/');
+  // Decode to binary string
+  const binaryString = atob(base64);
+  // Convert to ArrayBuffer
+  const bytes = new Uint8Array(binaryString.length);
+  for (let i = 0; i < binaryString.length; i++) {
+    bytes[i] = binaryString.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+/**
  * Base64 URL decode
  */
 function base64UrlDecode(data: string): string {
@@ -122,7 +140,7 @@ export async function verifyJWT(token: string, secret: string): Promise<{ valid:
     );
     
     // Convert signature back to ArrayBuffer
-    const signatureBuffer = stringToArrayBuffer(base64UrlDecode(encodedSignature + '='.repeat((4 - encodedSignature.length % 4) % 4)));
+    const signatureBuffer = base64UrlDecodeToArrayBuffer(encodedSignature);
     
     // Verify the signature
     const isValid = await crypto.subtle.verify(
