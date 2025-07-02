@@ -570,6 +570,31 @@ export class TalkAIWidget implements WidgetAPI {
   }
 
   /**
+   * Set call state (called by VAPI SDK)
+   */
+  setCallState(state: string): void {
+    console.log('🎙️ VAPI call state changed:', state);
+    this.emit('call-state-changed', state);
+    
+    // Update UI based on call state
+    switch (state) {
+      case 'started':
+      case 'connecting':
+        this.updateUIForSessionStart();
+        break;
+      case 'connected':
+        this.updateUIForSessionConnected();
+        break;
+      case 'ended':
+      case 'disconnected':
+        this.updateUIForSessionEnd();
+        break;
+      default:
+        console.log('Unknown call state:', state);
+    }
+  }
+
+  /**
    * Destroy the widget and cleanup
    */
   destroy(): void {

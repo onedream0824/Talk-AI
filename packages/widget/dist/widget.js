@@ -1,5 +1,9 @@
+var __defProp = Object.defineProperty;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 const DEFAULT_CONFIG = {
   agentId: "",
+  vapiApiKey: "",
   color: "#007bff",
   position: "bottom-right",
   locale: "en",
@@ -17,35 +21,67 @@ function parseJSON(value) {
   }
 }
 function getScriptConfig() {
-  const scripts = document.querySelectorAll('script[src*="widget"]');
-  for (const script of scripts) {
-    const config = {};
-    const agentId = script.getAttribute("data-agent") || script.getAttribute("data-agent-id");
-    if (agentId) config.agentId = agentId;
-    const color = script.getAttribute("data-color") || script.getAttribute("data-primary");
-    if (color) config.color = color;
-    const position = script.getAttribute("data-position");
-    if (position) config.position = position;
-    const logoUrl = script.getAttribute("data-logo") || script.getAttribute("data-logo-url");
-    if (logoUrl) config.logoUrl = logoUrl;
-    const locale = script.getAttribute("data-locale") || script.getAttribute("data-language");
-    if (locale) config.locale = locale;
-    const theme = script.getAttribute("data-theme");
-    if (theme) config.theme = theme;
-    const radius = script.getAttribute("data-radius");
-    if (radius) config.radius = parseInt(radius, 10);
-    const zIndex = script.getAttribute("data-z-index");
-    if (zIndex) config.zIndex = parseInt(zIndex, 10);
-    const jsonConfig = script.getAttribute("data-config");
-    if (jsonConfig) {
-      const parsed = parseJSON(jsonConfig);
-      if (parsed) Object.assign(config, parsed);
+  try {
+    console.log("🔍 TalkAI Widget Config: Starting getScriptConfig...");
+    const selectors = [
+      'script[src*="widget"]',
+      "script[data-agent]",
+      "script[data-agent-id]"
+    ];
+    console.log("🔍 TalkAI Widget Config: Trying selectors:", selectors);
+    for (const selector of selectors) {
+      console.log(`🔍 TalkAI Widget Config: Checking selector: ${selector}`);
+      const scripts = document.querySelectorAll(selector);
+      console.log(`🔍 TalkAI Widget Config: Found ${scripts.length} scripts for selector "${selector}":`, scripts);
+      for (let i = 0; i < scripts.length; i++) {
+        const script = scripts[i];
+        if (!script || !script.nodeType || script.nodeType !== Node.ELEMENT_NODE || typeof script.getAttribute !== "function") {
+          console.warn("TalkAI Widget Config: Invalid script element found at index", i, script);
+          continue;
+        }
+        try {
+          console.log("🔍 TalkAI Widget Config: Processing script element:", script);
+          console.log("🔍 TalkAI Widget Config: Script src:", script.getAttribute("src"));
+          console.log("🔍 TalkAI Widget Config: Script data-agent:", script.getAttribute("data-agent"));
+          console.log("🔍 TalkAI Widget Config: Script data-agent-id:", script.getAttribute("data-agent-id"));
+          const config = {};
+          const agentId = script.getAttribute("data-agent") || script.getAttribute("data-agent-id");
+          console.log("🔍 TalkAI Widget Config: Extracted agentId:", agentId);
+          if (agentId) config.agentId = agentId;
+          const color = script.getAttribute("data-color") || script.getAttribute("data-primary");
+          if (color) config.color = color;
+          const position = script.getAttribute("data-position");
+          if (position) config.position = position;
+          const logoUrl = script.getAttribute("data-logo") || script.getAttribute("data-logo-url");
+          if (logoUrl) config.logoUrl = logoUrl;
+          const locale = script.getAttribute("data-locale") || script.getAttribute("data-language");
+          if (locale) config.locale = locale;
+          const theme = script.getAttribute("data-theme");
+          if (theme) config.theme = theme;
+          const radius = script.getAttribute("data-radius");
+          if (radius) config.radius = parseInt(radius, 10);
+          const zIndex = script.getAttribute("data-z-index");
+          if (zIndex) config.zIndex = parseInt(zIndex, 10);
+          const jsonConfig = script.getAttribute("data-config");
+          if (jsonConfig) {
+            const parsed = parseJSON(jsonConfig);
+            if (parsed) Object.assign(config, parsed);
+          }
+          if (config.agentId) {
+            console.log("TalkAI Widget: Found script config:", config);
+            return config;
+          }
+        } catch (scriptError) {
+          console.error("TalkAI Widget Config: Error processing script element:", scriptError);
+        }
+      }
     }
-    if (config.agentId) {
-      return config;
-    }
+    console.log("TalkAI Widget: No script config found");
+    return null;
+  } catch (error) {
+    console.error("TalkAI Widget: Error parsing script config:", error);
+    return null;
   }
-  return null;
 }
 function getIframeConfig() {
   const iframes = document.querySelectorAll("iframe[data-widget]");
@@ -113,6 +149,7 @@ function validateConfig(config) {
   return errors;
 }
 function parseConfig(options) {
+  console.log("🔍 TalkAI Widget Config: Starting parseConfig...");
   const configs = [
     { source: "window", config: getWindowConfig() },
     { source: "query", config: getQueryConfig() },
@@ -120,6 +157,7 @@ function parseConfig(options) {
     { source: "script", config: getScriptConfig() },
     { source: "options", config: options || null }
   ];
+  console.log("🔍 TalkAI Widget Config: All configs:", configs);
   const config = mergeConfigs(configs);
   const errors = validateConfig(config);
   const sources = configs.filter(({ config: config2 }) => config2 !== null).map(({ source, config: config2 }, index) => ({
@@ -133,20 +171,10 @@ function parseConfig(options) {
     errors
   };
 }
-function logConfigSources(parsed) {
-  if (process.env.NODE_ENV === "development") {
-    console.group("🔧 TalkAI Widget Configuration");
-    console.log("Final config:", parsed.config);
-    console.log("Sources:", parsed.sources);
-    if (parsed.errors.length > 0) {
-      console.warn("Errors:", parsed.errors);
-    }
-    console.groupEnd();
-  }
-}
 function createWidgetButton(config) {
   const button = document.createElement("button");
   button.id = "talkai-widget-button";
+  button.className = "talkai-widget-button";
   button.setAttribute("aria-label", "Open voice chat");
   button.setAttribute("type", "button");
   button.innerHTML = `
@@ -203,6 +231,7 @@ function createWidgetModal(config) {
 }
 function applyButtonStyles(button, config) {
   const { position, color, radius, zIndex } = config;
+  button.classList.add(`position-${position}`);
   Object.assign(button.style, {
     position: "fixed",
     width: "60px",
@@ -422,13 +451,12 @@ function toggleButtons(modal, showStart) {
   }
 }
 class VapiClient {
-  config;
-  currentSession = null;
-  eventListeners = /* @__PURE__ */ new Map();
-  vapiSDK = null;
-  vapiAssistant = null;
-  vapiSDKSession = null;
   constructor(config) {
+    __publicField(this, "config");
+    __publicField(this, "currentSession", null);
+    __publicField(this, "eventListeners", /* @__PURE__ */ new Map());
+    __publicField(this, "vapiSDK", null);
+    __publicField(this, "vapiInstance", null);
     this.config = config;
   }
   /**
@@ -437,9 +465,25 @@ class VapiClient {
   async initialize() {
     try {
       await this.loadVapiSDK();
-      this.vapiAssistant = await this.vapiSDK.createAssistant({
-        assistantId: this.config.agentId
+      this.vapiInstance = this.vapiSDK.run({
+        apiKey: this.config.vapiApiKey || "your-public-key",
+        // TODO: Get from config
+        assistant: this.config.agentId,
+        assistantOverrides: {
+          // Optional overrides
+        },
+        config: {
+          // Hide the default button since we have our own
+          position: "bottom-right",
+          zIndex: -1,
+          // Hide behind our widget
+          idle: {
+            color: "transparent",
+            type: "round"
+          }
+        }
       });
+      this.setupVapiEventListeners();
       console.log("VAPI client initialized successfully");
     } catch (error) {
       console.error("Failed to initialize VAPI client:", error);
@@ -447,22 +491,22 @@ class VapiClient {
     }
   }
   /**
-   * Load VAPI SDK from CDN
+   * Load VAPI SDK from CDN (HTML script tag version)
    */
   async loadVapiSDK() {
     return new Promise((resolve, reject) => {
-      if (window.Vapi) {
-        this.vapiSDK = window.Vapi;
+      if (window.vapiSDK) {
+        this.vapiSDK = window.vapiSDK;
         resolve();
         return;
       }
       const script = document.createElement("script");
-      script.src = "https://cdn.vapi.ai/web-0.15.3.js";
+      script.src = "https://cdn.jsdelivr.net/gh/VapiAI/html-script-tag@latest/dist/assets/index.js";
       script.async = true;
-      script.crossOrigin = "anonymous";
+      script.defer = true;
       script.onload = () => {
-        if (window.Vapi) {
-          this.vapiSDK = window.Vapi;
+        if (window.vapiSDK) {
+          this.vapiSDK = window.vapiSDK;
           resolve();
         } else {
           reject(new Error("VAPI SDK failed to load"));
@@ -475,84 +519,64 @@ class VapiClient {
   /**
    * Set up VAPI SDK event listeners
    */
-  setupVapiSDKEventListeners() {
-    if (!this.vapiSDKSession) return;
-    this.vapiSDKSession.on("open", () => {
-      if (this.currentSession) {
-        this.currentSession.status = "connected";
-      }
+  setupVapiEventListeners() {
+    if (!this.vapiInstance) return;
+    this.vapiInstance.on("call-start", () => {
+      console.log("VAPI call started");
+      this.currentSession = {
+        id: "vapi-session-" + Date.now(),
+        status: "connected",
+        start: this.startCall.bind(this),
+        stop: this.stopCall.bind(this),
+        on: this.on.bind(this),
+        off: this.off.bind(this)
+      };
       this.emit("session-started");
+      this.emit("session-connected", this.currentSession);
     });
-    this.vapiSDKSession.on("end", (_data) => {
+    this.vapiInstance.on("call-end", () => {
+      console.log("VAPI call ended");
       this.emit("session-ended");
       if (this.currentSession) {
         this.currentSession.status = "disconnected";
       }
       this.currentSession = null;
-      this.vapiSDKSession = null;
     });
-    this.vapiSDKSession.on("transcript", (transcript) => {
-      this.emit("transcript", transcript);
-    });
-    this.vapiSDKSession.on("reply", (reply) => {
-      this.emit("reply", reply);
-    });
-    this.vapiSDKSession.on("audio-level", (levels) => {
-      this.emit("volume-change", levels);
-    });
-    this.vapiSDKSession.on("speech-start", () => {
+    this.vapiInstance.on("speech-start", () => {
       this.emit("speech-start");
     });
-    this.vapiSDKSession.on("speech-end", () => {
+    this.vapiInstance.on("speech-end", () => {
       this.emit("speech-end");
     });
-    this.vapiSDKSession.on("error", (error) => {
+    this.vapiInstance.on("volume-level", (level) => {
+      this.emit("volume-change", { level });
+    });
+    this.vapiInstance.on("message", (message) => {
+      if (message.type === "transcript") {
+        this.emit("transcript", message);
+      } else if (message.type === "function-call") {
+        this.emit("reply", message);
+      }
+    });
+    this.vapiInstance.on("error", (error) => {
       console.error("VAPI error:", error);
       this.emit("error", error);
     });
-    this.vapiSDKSession.on("state", () => {
-      this.updateSessionStatus();
-    });
-  }
-  /**
-   * Update session status based on VAPI SDK connection state
-   */
-  updateSessionStatus() {
-    if (!this.vapiSDKSession || !this.currentSession) return;
-    const connectionState = this.vapiSDKSession.connectionState;
-    switch (connectionState) {
-      case "connecting":
-        this.currentSession.status = "connecting";
-        break;
-      case "connected":
-        this.currentSession.status = "connected";
-        break;
-      case "reconnecting":
-        this.currentSession.status = "connecting";
-        break;
-      case "ended":
-        this.currentSession.status = "disconnected";
-        break;
-    }
   }
   /**
    * Start a voice session
    */
   async startSession() {
-    if (!this.vapiAssistant) {
+    if (!this.vapiInstance) {
       throw new Error("VAPI client not initialized");
     }
     if (this.currentSession) {
       throw new Error("Session already active");
     }
     try {
-      this.vapiSDKSession = await this.vapiAssistant.start({
-        mic: true,
-        autoEndSilence: 3e3
-        // 3 seconds of silence before auto-hangup
-      });
+      this.vapiInstance.start();
       const session = {
-        id: this.vapiSDKSession.id,
+        id: "vapi-session-" + Date.now(),
         status: "connecting",
         start: this.startCall.bind(this),
         stop: this.stopCall.bind(this),
@@ -560,9 +584,6 @@ class VapiClient {
         off: this.off.bind(this)
       };
       this.currentSession = session;
-      this.setupVapiSDKEventListeners();
-      this.updateSessionStatus();
-      this.emit("session-connected", session);
       this.trackAnalytics("session_started");
       return session;
     } catch (error) {
@@ -575,15 +596,14 @@ class VapiClient {
    * Stop the current voice session
    */
   async stopSession() {
-    if (!this.currentSession || !this.vapiSDKSession) {
+    if (!this.currentSession || !this.vapiInstance) {
       return;
     }
     try {
-      this.vapiSDKSession.stop("user_hangup");
+      this.vapiInstance.stop();
       this.currentSession.status = "disconnected";
       this.emit("session-disconnected");
       this.currentSession = null;
-      this.vapiSDKSession = null;
     } catch (error) {
       console.error("Failed to stop session:", error);
       throw error;
@@ -599,7 +619,8 @@ class VapiClient {
    * Check if session is active
    */
   isSessionActive() {
-    return this.vapiSDKSession?.isConnected || this.currentSession?.status === "connected";
+    var _a, _b;
+    return ((_a = this.vapiInstance) == null ? void 0 : _a.isActive()) || ((_b = this.currentSession) == null ? void 0 : _b.status) === "connected";
   }
   /**
    * Internal start call method
@@ -634,7 +655,7 @@ class VapiClient {
     }
   }
   /**
-   * Emit event to listeners
+   * Emit event to all listeners
    */
   emit(event, ...args) {
     const listeners = this.eventListeners.get(event);
@@ -649,63 +670,67 @@ class VapiClient {
     }
   }
   /**
-   * Track analytics events
+   * Track analytics event
    */
   trackAnalytics(type, metadata) {
+    var _a;
     const event = {
+      id: crypto.randomUUID(),
+      timestamp: (/* @__PURE__ */ new Date()).toISOString(),
       type,
-      timestamp: /* @__PURE__ */ new Date(),
-      sessionId: this.currentSession?.id,
-      data: {
-        agentId: this.config.agentId,
-        siteId: this.config.siteId,
+      agentId: this.config.agentId,
+      sessionId: ((_a = this.currentSession) == null ? void 0 : _a.id) || null,
+      metadata: {
+        userAgent: navigator.userAgent,
+        url: window.location.href,
         ...metadata
       }
     };
-    if (this.config.analyticsUrl) {
-      this.sendAnalytics(event);
-    }
-    this.emit("analytics", event);
+    this.sendAnalytics(event).catch((error) => {
+      console.warn("Failed to send analytics:", error);
+    });
   }
   /**
-   * Send analytics to server
+   * Send analytics event to server
    */
   async sendAnalytics(event) {
     try {
-      await fetch(this.config.analyticsUrl, {
+      const response = await fetch(this.config.analyticsUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
         },
         body: JSON.stringify(event)
       });
+      if (!response.ok) {
+        throw new Error(`Analytics request failed: ${response.status}`);
+      }
     } catch (error) {
-      console.warn("Failed to send analytics:", error);
+      console.debug("Analytics error:", error);
     }
   }
   /**
-   * Destroy the client and cleanup
+   * Destroy the client and clean up resources
    */
   destroy() {
-    if (this.currentSession) {
-      this.stopSession();
+    if (this.vapiInstance) {
+      this.vapiInstance.stop();
     }
     this.eventListeners.clear();
-    this.vapiSDK = null;
-    this.vapiAssistant = null;
-    this.vapiSDKSession = null;
     this.currentSession = null;
+    this.vapiInstance = null;
+    this.vapiSDK = null;
   }
 }
 function createVapiClient(config) {
   return new VapiClient(config);
 }
 class SpeechDetector {
-  recognition = null;
-  config;
-  isListening = false;
-  eventListeners = /* @__PURE__ */ new Map();
   constructor(config = {}) {
+    __publicField(this, "recognition", null);
+    __publicField(this, "config");
+    __publicField(this, "isListening", false);
+    __publicField(this, "eventListeners", /* @__PURE__ */ new Map());
     this.config = {
       keywords: ["hey assistant", "voice chat", "start call"],
       language: "en-US",
@@ -920,12 +945,12 @@ function createSpeechDetector(config) {
   return new SpeechDetector(config);
 }
 class IframeBridge {
-  config;
-  eventListeners = /* @__PURE__ */ new Map();
-  pendingMessages = /* @__PURE__ */ new Map();
-  messageId = 0;
-  isInitialized = false;
   constructor(config = {}) {
+    __publicField(this, "config");
+    __publicField(this, "eventListeners", /* @__PURE__ */ new Map());
+    __publicField(this, "pendingMessages", /* @__PURE__ */ new Map());
+    __publicField(this, "messageId", 0);
+    __publicField(this, "isInitialized", false);
     this.config = {
       allowedOrigins: ["*"],
       // Default to allow all - should be restricted in production
@@ -1173,15 +1198,15 @@ function sendWidgetEvent(bridge, eventType, payload) {
   }
 }
 class TalkAIWidget {
-  config;
-  button = null;
-  modal = null;
-  vapiClient = null;
-  speechDetector = null;
-  iframeBridge = null;
-  isOpen = false;
-  eventListeners = /* @__PURE__ */ new Map();
   constructor(options) {
+    __publicField(this, "config");
+    __publicField(this, "button", null);
+    __publicField(this, "modal", null);
+    __publicField(this, "vapiClient", null);
+    __publicField(this, "speechDetector", null);
+    __publicField(this, "iframeBridge", null);
+    __publicField(this, "isOpen", false);
+    __publicField(this, "eventListeners", /* @__PURE__ */ new Map());
     console.log("TalkAI Widget: Constructor called with options:", options);
     const parsed = parseConfig(options);
     if (parsed.errors.length > 0) {
@@ -1189,7 +1214,6 @@ class TalkAIWidget {
     }
     this.config = parsed.config;
     console.log("TalkAI Widget: Final config:", this.config);
-    logConfigSources(parsed);
     this.init().catch((error) => {
       console.error("TalkAI Widget: Initialization failed:", error);
     });
@@ -1317,7 +1341,7 @@ class TalkAIWidget {
     this.iframeBridge = createIframeBridge({
       allowedOrigins: ["*"],
       // TODO: Restrict to specific domains in production
-      enableLogging: process.env.NODE_ENV === "development"
+      enableLogging: false
     });
     this.iframeBridge.initialize();
     this.iframeBridge.on(WIDGET_MESSAGES.UPDATE_CONFIG, (payload) => {
@@ -1337,11 +1361,12 @@ class TalkAIWidget {
   setupEventListeners() {
     if (!this.vapiClient) return;
     this.vapiClient.on("session-started", () => {
+      var _a;
       this.updateUIForSessionStart();
       this.emit("session-started");
       if (this.iframeBridge) {
         sendWidgetEvent(this.iframeBridge, WIDGET_MESSAGES.SESSION_START, {
-          sessionId: this.getCurrentSession()?.id
+          sessionId: (_a = this.getCurrentSession()) == null ? void 0 : _a.id
         });
       }
     });
@@ -1529,13 +1554,15 @@ class TalkAIWidget {
    * Get current session
    */
   getCurrentSession() {
-    return this.vapiClient?.getCurrentSession() || null;
+    var _a;
+    return ((_a = this.vapiClient) == null ? void 0 : _a.getCurrentSession()) || null;
   }
   /**
    * Check if session is active
    */
   isSessionActive() {
-    return this.vapiClient?.isSessionActive() || false;
+    var _a;
+    return ((_a = this.vapiClient) == null ? void 0 : _a.isSessionActive()) || false;
   }
   /**
    * Start speech detection for keyword activation
@@ -1565,7 +1592,8 @@ class TalkAIWidget {
    * Check if speech detection is active
    */
   isSpeechDetectionActive() {
-    return this.speechDetector?.isCurrentlyListening() || false;
+    var _a;
+    return ((_a = this.speechDetector) == null ? void 0 : _a.isCurrentlyListening()) || false;
   }
   /**
    * Add event listener
@@ -1604,6 +1632,28 @@ class TalkAIWidget {
     }
   }
   /**
+   * Set call state (called by VAPI SDK)
+   */
+  setCallState(state) {
+    console.log("🎙️ VAPI call state changed:", state);
+    this.emit("call-state-changed", state);
+    switch (state) {
+      case "started":
+      case "connecting":
+        this.updateUIForSessionStart();
+        break;
+      case "connected":
+        this.updateUIForSessionConnected();
+        break;
+      case "ended":
+      case "disconnected":
+        this.updateUIForSessionEnd();
+        break;
+      default:
+        console.log("Unknown call state:", state);
+    }
+  }
+  /**
    * Destroy the widget and cleanup
    */
   destroy() {
@@ -1637,27 +1687,38 @@ function createWidget(options) {
 }
 function autoInitialize() {
   try {
+    console.log("🔍 TalkAI Widget: Starting auto-initialization...");
     const parsed = parseConfig();
-    console.log("TalkAI Widget: Parsed configuration:", parsed);
+    console.log("🔍 TalkAI Widget: Parsed configuration:", parsed);
+    console.log("🔍 TalkAI Widget: Config errors:", parsed.errors);
+    console.log("🔍 TalkAI Widget: Final config:", parsed.config);
+    console.log("🔍 TalkAI Widget: Agent ID found:", parsed.config.agentId);
     if (!parsed.config.agentId) {
-      console.log("TalkAI Widget: No agentId detected, skipping auto-initialization");
+      console.log("❌ TalkAI Widget: No agentId detected, skipping auto-initialization");
+      console.log("🔍 TalkAI Widget: Available DOM script elements:", document.querySelectorAll("script"));
+      console.log("🔍 TalkAI Widget: Scripts with data-agent-id:", document.querySelectorAll("script[data-agent-id]"));
       return null;
     }
-    console.log("TalkAI Widget: Auto-initializing with detected configuration");
+    console.log("🚀 TalkAI Widget: Auto-initializing with detected configuration");
     const widget = new TalkAIWidget(parsed.config);
-    window.TalkAIWidget = widget;
+    window.TalkAIWidget = TalkAIWidget;
+    window.talkaiWidget = widget;
     window.VAPI_WIDGET = widget;
-    console.log("TalkAI Widget: Successfully exposed globally as window.TalkAIWidget");
-    console.log("TalkAI Widget: Available methods:", Object.getOwnPropertyNames(Object.getPrototypeOf(widget)));
+    console.log("✅ TalkAI Widget initialized successfully!");
+    console.log("🔍 TalkAI Widget: Exposed as window.talkaiWidget (instance) and window.TalkAIWidget (class)");
+    console.log("🔍 TalkAI Widget: Available methods:", Object.getOwnPropertyNames(Object.getPrototypeOf(widget)));
+    console.log("🔍 TalkAI Widget: Testing window.talkaiWidget access:", !!window.talkaiWidget);
     return widget;
   } catch (error) {
-    console.error("TalkAI Widget: Auto-initialization failed:", error);
+    console.error("❌ TalkAI Widget: Auto-initialization failed with error:", error);
+    console.error("❌ TalkAI Widget: Error stack:", error instanceof Error ? error.stack : "No stack trace available");
     return null;
   }
 }
 function init(options) {
   const widget = createWidget(options);
-  window.TalkAIWidget = widget;
+  window.TalkAIWidget = TalkAIWidget;
+  window.talkaiWidget = widget;
   window.VAPI_WIDGET = widget;
   return widget;
 }
@@ -1674,22 +1735,23 @@ const TalkAIWidgetAPI = {
    * Get the current global widget instance
    */
   getInstance() {
-    return window.TalkAIWidget || null;
+    return window.talkaiWidget || null;
   },
   /**
    * Check if widget is available
    */
   isAvailable() {
-    return !!window.TalkAIWidget;
+    return !!window.talkaiWidget;
   },
   /**
    * Destroy the current global widget
    */
   destroy() {
-    const widget = window.TalkAIWidget;
+    const widget = window.talkaiWidget;
     if (widget) {
       widget.destroy();
       delete window.TalkAIWidget;
+      delete window.talkaiWidget;
       delete window.VAPI_WIDGET;
     }
   }
@@ -1699,11 +1761,11 @@ if (typeof window !== "undefined") {
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       console.log("TalkAI Widget: DOM loaded, starting auto-initialization");
-      autoInitialize();
+      setTimeout(() => autoInitialize(), 50);
     });
   } else {
     console.log("TalkAI Widget: DOM already loaded, starting auto-initialization");
-    autoInitialize();
+    setTimeout(() => autoInitialize(), 50);
   }
 }
 export {

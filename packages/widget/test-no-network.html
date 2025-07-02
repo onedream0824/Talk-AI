@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TalkAI Widget Test - No Network</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .console {
+            background: #1e1e1e;
+            color: #fff;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            white-space: pre-wrap;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+            font-weight: bold;
+        }
+        
+        .status.success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .status.error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+        .status.warning { background-color: #fff3cd; color: #856404; border: 1px solid #ffeaa7; }
+        .status.info { background-color: #d1ecf1; color: #0c5460; border: 1px solid #bee5eb; }
+    </style>
+</head>
+<body>
+    <h1>TalkAI Widget Test Page - No Network</h1>
+    
+    <div class="test-section">
+        <h2>Widget Offline Test</h2>
+        <p>This test page checks widget behavior when external resources can't be loaded.</p>
+        
+        <h2>Real-time Monitoring</h2>
+        <div id="status" class="status info">Testing offline behavior...</div>
+        <div id="console" class="console">Initializing test page...\n</div>
+    </div>
+    
+    <!-- Mock VAPI SDK for testing -->
+    <script>
+        // Mock VAPI SDK to prevent network requests
+        window.Vapi = {
+            createAssistant: function(options) {
+                console.log('Mock VAPI: createAssistant called with', options);
+                return Promise.resolve({
+                    id: 'mock-assistant',
+                    start: function() {
+                        console.log('Mock VAPI: start called');
+                        return Promise.resolve({
+                            id: 'mock-session',
+                            connectionState: 'connected',
+                            isConnected: true,
+                            on: function(event, callback) {
+                                console.log('Mock VAPI: event listener added for', event);
+                            },
+                            off: function(event, callback) {
+                                console.log('Mock VAPI: event listener removed for', event);
+                            },
+                            stop: function() {
+                                console.log('Mock VAPI: stop called');
+                            }
+                        });
+                    },
+                    stop: function() {
+                        console.log('Mock VAPI: assistant stop called');
+                    },
+                    on: function(event, callback) {
+                        console.log('Mock VAPI: assistant event listener added for', event);
+                    }
+                });
+            }
+        };
+        
+        console.log('Mock VAPI SDK loaded');
+    </script>
+    
+    <!-- TalkAI Widget Script -->
+    <script 
+        src="/widget.umd.js" 
+        data-agent-id="test-agent-123"
+        data-api-key="test-key"
+        data-position="bottom-right"
+        data-theme="light">
+    </script>
+    
+    <script>
+        let logBuffer = 'Initializing test page...\n';
+        
+        function log(message) {
+            const timestamp = new Date().toISOString().substr(11, 12);
+            const formattedMessage = `[${timestamp}] ${message}`;
+            logBuffer += formattedMessage + '\n';
+            
+            const consoleDiv = document.getElementById('console');
+            if (consoleDiv) {
+                consoleDiv.textContent = logBuffer;
+                consoleDiv.scrollTop = consoleDiv.scrollHeight;
+            }
+            
+            console.log(formattedMessage);
+        }
+        
+        function updateStatus(message, type = 'info') {
+            const statusDiv = document.getElementById('status');
+            if (statusDiv) {
+                statusDiv.textContent = message;
+                statusDiv.className = `status ${type}`;
+            }
+        }
+        
+        // Monitor widget initialization
+        const checkInterval = setInterval(() => {
+            if (window.TalkAIWidget) {
+                log('✅ Widget instance available');
+                updateStatus('Widget loaded successfully', 'success');
+                clearInterval(checkInterval);
+            } else if (window.TalkAIWidgetAPI) {
+                log('✅ Widget API available');
+                updateStatus('Widget API loaded', 'info');
+            }
+        }, 100);
+        
+        // Set timeout to detect hanging
+        setTimeout(() => {
+            if (!window.TalkAIWidget) {
+                log('❌ Widget initialization timeout');
+                updateStatus('Widget failed to initialize within 10 seconds', 'error');
+                clearInterval(checkInterval);
+            }
+        }, 10000);
+        
+        // Log page readiness
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', () => {
+                log('📄 DOM loaded');
+            });
+        } else {
+            log('📄 DOM already loaded');
+        }
+        
+        window.addEventListener('load', () => {
+            log('🎯 Page fully loaded');
+        });
+        
+        // Catch all errors
+        window.addEventListener('error', (e) => {
+            log(`❌ Error: ${e.message} at ${e.filename}:${e.lineno}`);
+            updateStatus(`Error: ${e.message}`, 'error');
+        });
+        
+        // Catch unhandled promise rejections
+        window.addEventListener('unhandledrejection', (e) => {
+            log(`❌ Unhandled Promise Rejection: ${e.reason}`);
+            updateStatus(`Promise Rejection: ${e.reason}`, 'error');
+        });
+        
+        log('Test monitoring initialized');
+    </script>
+</body>
+</html> 

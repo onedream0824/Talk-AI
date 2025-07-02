@@ -39,9 +39,15 @@ async function serveWidgetScript(env: any): Promise<Response> {
   const widgetScript = `
 (function() {
   // Get agent ID from script tag
-  const scripts = document.querySelectorAll('script[data-agent]');
+  const scripts = document.querySelectorAll('script[data-agent], script[data-agent-id]');
   const currentScript = scripts[scripts.length - 1];
-  const agentId = currentScript.getAttribute('data-agent');
+  
+  if (!currentScript) {
+    console.error('TalkAI Widget: No script tag with data-agent or data-agent-id found');
+    return;
+  }
+  
+  const agentId = currentScript.getAttribute('data-agent') || currentScript.getAttribute('data-agent-id');
   
   if (!agentId) {
     console.error('TalkAI Widget: Missing data-agent attribute');
@@ -53,18 +59,43 @@ async function serveWidgetScript(env: any): Promise<Response> {
   
   async function loadWidget(agentId) {
     try {
-      // Get agent configuration
-      const configResponse = await fetch(\`/api/agent-config?agentId=\${agentId}\`);
+      // Get agent configuration from TalkAI API (use same origin as widget script)
+      const scriptSrc = currentScript.src || document.currentScript?.src;
+      const apiBase = scriptSrc ? new URL(scriptSrc).origin : 'http://localhost:8787';
+      const configUrl = \`\${apiBase}/api/agent-config?agentId=\${agentId}\`;
+      
+      console.log('🔍 TalkAI Widget Debug Info:');
+      console.log('- Agent ID:', agentId);
+      console.log('- Script Source:', scriptSrc);
+      console.log('- API Base:', apiBase);
+      console.log('- Config URL:', configUrl);
+      
+      const configResponse = await fetch(configUrl);
+      console.log('- Config Response Status:', configResponse.status);
+      
+      if (!configResponse.ok) {
+        console.error('TalkAI Widget: Failed to fetch agent config, status:', configResponse.status);
+        const errorText = await configResponse.text();
+        console.error('Error response:', errorText);
+        return;
+      }
+      
       const config = await configResponse.json();
+      console.log('- Config Response:', config);
       
       if (!config.success) {
         console.error('TalkAI Widget: Failed to load agent configuration');
         return;
       }
       
-      // Initialize VAPI with the configuration
+      // Initialize VAPI with the configuration using the HTML script tag version
       const vapiScript = document.createElement('script');
-      vapiScript.src = 'https://cdn.jsdelivr.net/npm/@vapi-ai/web@latest/dist/index.js';
+      vapiScript.src = 'https://cdn.jsdelivr.net/gh/VapiAI/html-script-tag@latest/dist/assets/index.js';
+      vapiScript.defer = true;
+      vapiScript.async = true;
+      vapiScript.onerror = () => {
+        console.error('Failed to load VAPI HTML script tag SDK from CDN');
+      };
       vapiScript.onload = () => initializeVapiWidget(config);
       document.head.appendChild(vapiScript);
       
@@ -119,30 +150,118 @@ async function serveWidgetScript(env: any): Promise<Response> {
     
     widgetContainer.appendChild(chatButton);
     
-    // Initialize VAPI
-    const vapi = new window.Vapi(config.vapiPublicKey);
+    // Check if VAPI SDK is available (could be either Vapi class or vapiSDK object)
+    if (!window.Vapi && (!window.vapiSDK || !window.vapiSDK.run)) {
+      console.error('VAPI SDK not loaded - neither Vapi class nor vapiSDK found');
+      return;
+    }
     
+    console.log('🔍 Debugging VAPI initialization');
+    console.log('Config received from API:', config);
+    console.log('vapiApiKey:', config.vapiApiKey);
+    console.log('assistantId:', config.assistantId);
+    console.log('firstMessage:', config.firstMessage);
+    
+    // Ensure we have required fields
+    if (!config.vapiApiKey) {
+      console.error('❌ Missing vapiApiKey in config');
+      return;
+    }
+    
+    if (!config.assistantId) {
+      console.error('❌ Missing assistantId in config');
+      return;
+    }
+
+    try {
+      // Initialize VAPI - try both approaches based on what's available
+      let vapi;
+      
+      if (window.Vapi) {
+        // Web SDK approach
+        console.log('Using VAPI Web SDK approach');
+        vapi = new window.Vapi(config.vapiApiKey);
+      } else if (window.vapiSDK && window.vapiSDK.run) {
+        // HTML script tag approach
+        console.log('Using VAPI HTML script tag approach');
+        vapi = window.vapiSDK.run({
+          apiKey: config.vapiApiKey,
+          assistant: config.assistantId,
+          config: {
+            // Hide the default button since we're using custom UI
+            position: "bottom-right",
+            offset: "-1000px",
+            width: "1px",
+            height: "1px"
+          }
+        });
+      } else {
+        throw new Error('No VAPI SDK found');
+      }
+      
+      console.log('✅ VAPI client created:', vapi);
+      window.talkaiVapi = vapi;
+
+      if (vapi && typeof vapi.on === 'function') {
+        // Set up event listeners for VAPI
+        vapi.on('call-start', () => {
+          console.log('🎙️ VAPI call started');
+          window.talkaiWidget && window.talkaiWidget.setCallState('active');
+        });
+
+        vapi.on('call-end', () => {
+          console.log('📞 VAPI call ended');
+          window.talkaiWidget && window.talkaiWidget.setCallState('idle');
+        });
+
+        vapi.on('error', (error) => {
+          console.error('❌ VAPI error:', error);
+          window.talkaiWidget && window.talkaiWidget.setCallState('error');
+        });
+      }
+
+    } catch (error) {
+      console.error('❌ Failed to initialize VAPI:', error);
+      return;
+    }
+    
+    // Custom button functionality
     let isCallActive = false;
     
     chatButton.addEventListener('click', async () => {
+      const vapi = window.talkaiVapi;
+      
+      if (!vapi) {
+        console.error('❌ VAPI instance not found');
+        return;
+      }
+      
       if (isCallActive) {
         // End call
-        vapi.stop();
-        chatButton.innerHTML = '🎤';
-        chatButton.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-        isCallActive = false;
+        try {
+          if (vapi.stop) {
+            vapi.stop();
+          }
+        } catch (error) {
+          console.error('Failed to stop voice call:', error);
+        }
       } else {
         // Start call
         try {
-          await vapi.start({
-            assistantId: config.assistantId,
-            assistantOverrides: {
-              firstMessage: config.firstMessage || \`Hi! I'm the voice assistant for \${config.domain}. How can I help you today?\`
+          if (vapi.start) {
+            // For Web SDK, pass assistant config
+            if (window.Vapi) {
+              await vapi.start({
+                assistant: config.assistantId,
+                assistantOverrides: {
+                  firstMessage: config.firstMessage
+                }
+              });
+            } else {
+              // For HTML script tag SDK, just pass assistant ID
+              await vapi.start(config.assistantId);
             }
-          });
-          chatButton.innerHTML = '⏹️';
-          chatButton.style.background = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
-          isCallActive = true;
+          }
         } catch (error) {
           console.error('Failed to start voice call:', error);
           alert('Sorry, there was an issue starting the voice chat. Please try again.');
@@ -150,25 +269,110 @@ async function serveWidgetScript(env: any): Promise<Response> {
       }
     });
     
-    // Handle VAPI events
-    vapi.on('call-start', () => {
-      console.log('Voice call started');
-      isCallActive = true;
-    });
+    // Update button state based on call status
+    if (window.talkaiVapi && window.talkaiVapi.on) {
+      window.talkaiVapi.on('call-start', () => {
+        chatButton.innerHTML = '⏹️';
+        chatButton.style.background = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+        isCallActive = true;
+      });
+
+      window.talkaiVapi.on('call-end', () => {
+        chatButton.innerHTML = '🎤';
+        chatButton.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+        isCallActive = false;
+      });
+
+      window.talkaiVapi.on('error', (error) => {
+        console.error('VAPI error:', error);
+        chatButton.innerHTML = '🎤';
+        chatButton.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
+        isCallActive = false;
+      });
+    }
     
-    vapi.on('call-end', () => {
-      console.log('Voice call ended');
-      chatButton.innerHTML = '🎤';
-      chatButton.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-      isCallActive = false;
-    });
+    // Expose global widget control functions for testing and manual control
+    window.talkaiWidget = {
+      open: async () => {
+        if (!isCallActive && vapi && vapi.start) {
+          try {
+            if (window.Vapi) {
+              await vapi.start({
+                assistant: config.assistantId,
+                assistantOverrides: {
+                  firstMessage: config.firstMessage
+                }
+              });
+            } else {
+              await vapi.start(config.assistantId);
+            }
+            return true;
+          } catch (error) {
+            console.error('Failed to start call:', error);
+            return false;
+          }
+        }
+        return false;
+      },
+      close: () => {
+        if (isCallActive && vapi && vapi.stop) {
+          vapi.stop();
+          return true;
+        }
+        return false;
+      },
+      toggle: async () => {
+        if (isCallActive) {
+          return window.talkaiWidget.close();
+        } else {
+          return await window.talkaiWidget.open();
+        }
+      },
+      isActive: () => isCallActive,
+      isWidgetOpen: () => isCallActive, // Alias for test compatibility
+      getConfig: () => ({
+        agentId: config.agentId,
+        assistantId: config.assistantId,
+        domain: config.domain,
+        firstMessage: config.firstMessage,
+        customization: config.customization,
+        isActive: isCallActive
+      }),
+      getCurrentSession: () => isCallActive ? { 
+        id: 'active-session',
+        agentId: config.agentId,
+        startTime: new Date().toISOString(),
+        status: 'active'
+      } : null,
+      isSessionActive: () => isCallActive,
+      setCallState: (state) => {
+        console.log('Call state updated:', state);
+        // This method is called by VAPI SDK for state management
+      },
+      show: () => {
+        if (chatButton) {
+          chatButton.style.display = 'block';
+        }
+      },
+      hide: () => {
+        if (chatButton) {
+          chatButton.style.display = 'none';
+        }
+      },
+      // Event system for compatibility
+      on: (eventName, callback) => {
+        if (vapi && vapi.on) {
+          vapi.on(eventName, callback);
+        }
+      },
+      off: (eventName, callback) => {
+        if (vapi && vapi.off) {
+          vapi.off(eventName, callback);
+        }
+      }
+    };
     
-    vapi.on('error', (error) => {
-      console.error('VAPI error:', error);
-      chatButton.innerHTML = '🎤';
-      chatButton.style.background = 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)';
-      isCallActive = false;
-    });
+    console.log('✅ TalkAI Widget initialized successfully!');
   }
 })();
 `;
@@ -200,7 +404,7 @@ async function getAgentConfig(agentId: string, env: any): Promise<Response> {
       agentId: agentConfig.agentId,
       assistantId: agentConfig.vapiAssistantId,
       domain: agentConfig.domain,
-      vapiPublicKey: env.VAPI_PUBLIC_KEY, // Your public VAPI key
+      vapiApiKey: env.VAPI_PUBLIC_KEY, // Use PUBLIC key for client-side widget
       firstMessage: generateFirstMessage(agentConfig.domain),
       customization: agentConfig.customization || {
         color: '#667eea',
@@ -238,13 +442,13 @@ async function lookupAgentConfig(agentId: string, db: any): Promise<AgentConfig 
   //   customization: result.customization ? JSON.parse(result.customization) : undefined
   // } : null;
   
-  // For demo purposes, return a mock configuration
-  if (agentId.startsWith('agent_') || agentId.startsWith('demo_')) {
+  // For demo purposes, return a mock configuration for known agent IDs
+  if (agentId.startsWith('agent_') || agentId.startsWith('demo_') || agentId === 'f5d852d4-f4f3-45d0-8eab-d414317372f5') {
     return {
       agentId,
-      vapiAssistantId: 'demo-assistant-id',
-      domain: 'example.com',
-      userEmail: 'demo@example.com',
+      vapiAssistantId: 'f5d852d4-f4f3-45d0-8eab-d414317372f5', // Use a valid VAPI assistant ID
+      domain: 'talkai-demo.com',
+      userEmail: 'demo@talkai.com',
       plan: 'starter',
       voicePreference: 'sarah'
     };

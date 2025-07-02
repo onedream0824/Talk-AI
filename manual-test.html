@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manual Widget Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        
+        .test-section {
+            background: white;
+            padding: 20px;
+            margin: 20px 0;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        button {
+            padding: 10px 16px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 5px;
+            background-color: #007bff;
+            color: white;
+        }
+        
+        button:hover {
+            background-color: #0056b3;
+        }
+        
+        .console {
+            background: #1a1a1a;
+            color: #00ff00;
+            padding: 15px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 300px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            margin: 10px 0;
+        }
+    </style>
+</head>
+<body>
+    <h1>Manual Widget Test</h1>
+    
+    <div class="test-section">
+        <h2>Widget Controls</h2>
+        <button onclick="openWidget()">Open Widget</button>
+        <button onclick="closeWidget()">Close Widget</button>
+        <button onclick="toggleWidget()">Toggle Widget</button>
+        <button onclick="checkWidget()">Check Widget Status</button>
+        <button onclick="clearConsole()">Clear Console</button>
+    </div>
+    
+    <div class="test-section">
+        <h2>Console Output</h2>
+        <div id="console" class="console">Waiting for widget to load...\n</div>
+    </div>
+    
+    <script>
+        let logBuffer = 'Waiting for widget to load...\n';
+        
+        function log(message) {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = `[${timestamp}] ${message}\n`;
+            logBuffer += logEntry;
+            
+            const consoleEl = document.getElementById('console');
+            if (consoleEl) {
+                consoleEl.textContent = logBuffer;
+                consoleEl.scrollTop = consoleEl.scrollHeight;
+            }
+            
+            console.log(message);
+        }
+        
+        function openWidget() {
+            try {
+                if (window.TalkAIWidget && typeof window.TalkAIWidget.open === 'function') {
+                    window.TalkAIWidget.open();
+                    log('✅ Widget opened');
+                } else {
+                    log('❌ Widget not available or no open method');
+                    log('Available: ' + Object.keys(window.TalkAIWidget || {}));
+                }
+            } catch (error) {
+                log('❌ Error opening widget: ' + error.message);
+            }
+        }
+        
+        function closeWidget() {
+            try {
+                if (window.TalkAIWidget && typeof window.TalkAIWidget.close === 'function') {
+                    window.TalkAIWidget.close();
+                    log('✅ Widget closed');
+                } else {
+                    log('❌ Widget close method not available');
+                }
+            } catch (error) {
+                log('❌ Error closing widget: ' + error.message);
+            }
+        }
+        
+        function toggleWidget() {
+            try {
+                if (window.TalkAIWidget && typeof window.TalkAIWidget.toggle === 'function') {
+                    window.TalkAIWidget.toggle();
+                    log('✅ Widget toggled');
+                } else {
+                    log('❌ Widget toggle method not available');
+                }
+            } catch (error) {
+                log('❌ Error toggling widget: ' + error.message);
+            }
+        }
+        
+        function checkWidget() {
+            log('🔍 Checking widget status...');
+            log('Widget available: ' + (window.TalkAIWidget ? 'YES' : 'NO'));
+            if (window.TalkAIWidget) {
+                log('Widget methods: ' + Object.keys(window.TalkAIWidget));
+            }
+        }
+        
+        function clearConsole() {
+            logBuffer = '';
+            document.getElementById('console').textContent = '';
+        }
+        
+        // Listen for widget events
+        window.addEventListener('load', function() {
+            log('Page loaded, checking for widget...');
+            setTimeout(checkWidget, 1000);
+        });
+        
+        // Check for widget initialization
+        let checkCount = 0;
+        const checkInterval = setInterval(function() {
+            checkCount++;
+            if (window.TalkAIWidget) {
+                log('✅ Widget initialized successfully!');
+                clearInterval(checkInterval);
+            } else if (checkCount > 10) {
+                log('❌ Widget failed to initialize after 10 seconds');
+                clearInterval(checkInterval);
+            }
+        }, 1000);
+    </script>
+    
+    <!-- Load the TalkAI Widget -->
+    <script 
+        src="http://localhost:8787/widget.js" 
+        data-agent="agent_talkai_au_1751437805254"
+        data-position="bottom-right"
+        data-theme="light">
+    </script>
+</body>
+</html> 

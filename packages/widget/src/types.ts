@@ -1,5 +1,6 @@
 export interface WidgetConfig {
   agentId: string;
+  vapiApiKey?: string;
   color: string;
   position: 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left';
   logoUrl?: string;
@@ -8,7 +9,7 @@ export interface WidgetConfig {
   radius: number;
   zIndex: number;
   apiUrl: string;
-  analyticsUrl?: string;
+  analyticsUrl: string;
   siteId?: string;
 }
 
@@ -26,10 +27,12 @@ export interface VapiSession {
 }
 
 export interface AnalyticsEvent {
+  id: string;
   type: 'session_started' | 'min_spoken' | 'user_feedback' | 'widget_opened' | 'widget_closed';
-  timestamp: Date;
-  sessionId?: string;
-  data?: any;
+  timestamp: string;
+  agentId: string;
+  sessionId: string | null;
+  metadata?: Record<string, any>;
 }
 
 export interface ConfigSource {
@@ -53,6 +56,7 @@ export interface WidgetAPI {
   getConfig(): WidgetConfig;
   getCurrentSession(): VapiSession | null;
   isSessionActive(): boolean;
+  setCallState(state: string): void;
   on(event: string, callback: Function): void;
   off(event: string, callback: Function): void;
   destroy(): void;

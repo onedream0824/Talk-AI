@@ -228,6 +228,7 @@ export function querySelectorAll(shadowRoot: ShadowRoot, selector: string): Node
 export function createWidgetButton(config: WidgetConfig): HTMLButtonElement {
   const button = document.createElement('button');
   button.id = 'talkai-widget-button';
+  button.className = 'talkai-widget-button';
   button.setAttribute('aria-label', 'Open voice chat');
   button.setAttribute('type', 'button');
   
@@ -301,6 +302,9 @@ export function createWidgetModal(config: WidgetConfig): HTMLDivElement {
  */
 function applyButtonStyles(button: HTMLButtonElement, config: WidgetConfig): void {
   const { position, color, radius, zIndex } = config;
+  
+  // Add position-based class for testing
+  button.classList.add(`position-${position}`);
   
   // Base styles
   Object.assign(button.style, {

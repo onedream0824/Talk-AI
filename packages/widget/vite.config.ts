@@ -19,7 +19,8 @@ export default defineConfig({
     minify: 'terser'
   },
   define: {
-    __VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0')
+    __VERSION__: JSON.stringify(process.env.npm_package_version || '1.0.0'),
+    'process.env.NODE_ENV': JSON.stringify(process.env.NODE_ENV || 'production')
   },
   css: {
     postcss: {}

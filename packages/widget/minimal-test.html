@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal Widget Test</title>
+</head>
+<body>
+    <h1>Minimal Widget Test</h1>
+    <div id="debug"></div>
+    
+    <script>
+        function debug(msg) {
+            console.log('DEBUG:', msg);
+            const div = document.getElementById('debug');
+            div.innerHTML += `<p>${msg}</p>`;
+        }
+        
+        debug('1. Page loaded');
+        
+        // Check before widget loads
+        debug('2. Before script load - TalkAIWidget: ' + typeof window.TalkAIWidget);
+        
+        // Listen for script load
+        window.addEventListener('load', () => {
+            debug('3. Window load event');
+            setTimeout(() => {
+                debug('4. After 1s - TalkAIWidget: ' + typeof window.TalkAIWidget);
+                debug('5. Button exists: ' + !!document.getElementById('talkai-widget-button'));
+                debug('6. Script tag exists: ' + !!document.querySelector('script[data-agent-id]'));
+            }, 1000);
+        });
+    </script>
+    
+    <!-- Widget Script -->
+    <script 
+        src="./widget.umd.js" 
+        data-agent-id="test-123"
+        data-position="bottom-right">
+    </script>
+    
+    <script>
+        debug('7. After script tag');
+    </script>
+</body>
+</html> 

@@ -3,8 +3,9 @@ import type { WidgetConfig, WidgetOptions, ParsedConfig, ConfigSource } from './
 /**
  * Default widget configuration
  */
-const DEFAULT_CONFIG: WidgetConfig = {
+export const DEFAULT_CONFIG: WidgetConfig = {
   agentId: '',
+  vapiApiKey: '',
   color: '#007bff',
   position: 'bottom-right',
   locale: 'en',
@@ -30,50 +31,93 @@ function parseJSON(value: string): any {
  * Get configuration from script tag data attributes
  */
 function getScriptConfig(): Partial<WidgetConfig> | null {
-  const scripts = document.querySelectorAll('script[src*="widget"]');
-  
-  for (const script of scripts) {
-    const config: Partial<WidgetConfig> = {};
+  try {
+    console.log('🔍 TalkAI Widget Config: Starting getScriptConfig...');
     
-    // Check for agentId
-    const agentId = script.getAttribute('data-agent') || script.getAttribute('data-agent-id');
-    if (agentId) config.agentId = agentId;
+    // Look for widget scripts more specifically
+    const selectors = [
+      'script[src*="widget"]',
+      'script[data-agent]',
+      'script[data-agent-id]'
+    ];
     
-    // Check for other data attributes
-    const color = script.getAttribute('data-color') || script.getAttribute('data-primary');
-    if (color) config.color = color;
+    console.log('🔍 TalkAI Widget Config: Trying selectors:', selectors);
     
-    const position = script.getAttribute('data-position');
-    if (position) config.position = position as any;
-    
-    const logoUrl = script.getAttribute('data-logo') || script.getAttribute('data-logo-url');
-    if (logoUrl) config.logoUrl = logoUrl;
-    
-    const locale = script.getAttribute('data-locale') || script.getAttribute('data-language');
-    if (locale) config.locale = locale;
-    
-    const theme = script.getAttribute('data-theme');
-    if (theme) config.theme = theme as any;
-    
-    const radius = script.getAttribute('data-radius');
-    if (radius) config.radius = parseInt(radius, 10);
-    
-    const zIndex = script.getAttribute('data-z-index');
-    if (zIndex) config.zIndex = parseInt(zIndex, 10);
-    
-    // Check for JSON-encoded config
-    const jsonConfig = script.getAttribute('data-config');
-    if (jsonConfig) {
-      const parsed = parseJSON(jsonConfig);
-      if (parsed) Object.assign(config, parsed);
+    for (const selector of selectors) {
+      console.log(`🔍 TalkAI Widget Config: Checking selector: ${selector}`);
+      const scripts = document.querySelectorAll(selector);
+      console.log(`🔍 TalkAI Widget Config: Found ${scripts.length} scripts for selector "${selector}":`, scripts);
+      
+      for (let i = 0; i < scripts.length; i++) {
+        const script = scripts[i];
+        
+        // More robust element validation
+        if (!script || 
+            !script.nodeType || 
+            script.nodeType !== Node.ELEMENT_NODE ||
+            typeof script.getAttribute !== 'function') {
+          console.warn('TalkAI Widget Config: Invalid script element found at index', i, script);
+          continue;
+        }
+        
+        try {
+          console.log('🔍 TalkAI Widget Config: Processing script element:', script);
+          console.log('🔍 TalkAI Widget Config: Script src:', script.getAttribute('src'));
+          console.log('🔍 TalkAI Widget Config: Script data-agent:', script.getAttribute('data-agent'));
+          console.log('🔍 TalkAI Widget Config: Script data-agent-id:', script.getAttribute('data-agent-id'));
+          
+          const config: Partial<WidgetConfig> = {};
+          
+          // Check for agentId
+          const agentId = script.getAttribute('data-agent') || script.getAttribute('data-agent-id');
+          console.log('🔍 TalkAI Widget Config: Extracted agentId:', agentId);
+          if (agentId) config.agentId = agentId;
+        
+        // Check for other data attributes
+        const color = script.getAttribute('data-color') || script.getAttribute('data-primary');
+        if (color) config.color = color;
+        
+        const position = script.getAttribute('data-position');
+        if (position) config.position = position as any;
+        
+        const logoUrl = script.getAttribute('data-logo') || script.getAttribute('data-logo-url');
+        if (logoUrl) config.logoUrl = logoUrl;
+        
+        const locale = script.getAttribute('data-locale') || script.getAttribute('data-language');
+        if (locale) config.locale = locale;
+        
+        const theme = script.getAttribute('data-theme');
+        if (theme) config.theme = theme as any;
+        
+        const radius = script.getAttribute('data-radius');
+        if (radius) config.radius = parseInt(radius, 10);
+        
+        const zIndex = script.getAttribute('data-z-index');
+        if (zIndex) config.zIndex = parseInt(zIndex, 10);
+        
+        // Check for JSON-encoded config
+        const jsonConfig = script.getAttribute('data-config');
+        if (jsonConfig) {
+          const parsed = parseJSON(jsonConfig);
+          if (parsed) Object.assign(config, parsed);
+        }
+        
+          if (config.agentId) {
+            console.log('TalkAI Widget: Found script config:', config);
+            return config;
+          }
+        } catch (scriptError) {
+          console.error('TalkAI Widget Config: Error processing script element:', scriptError);
+        }
+      }
     }
     
-    if (config.agentId) {
-      return config;
-    }
+    console.log('TalkAI Widget: No script config found');
+    return null;
+  } catch (error) {
+    console.error('TalkAI Widget: Error parsing script config:', error);
+    return null;
   }
-  
-  return null;
 }
 
 /**
@@ -188,6 +232,8 @@ function validateConfig(config: WidgetConfig): string[] {
  * Parse configuration from all sources
  */
 export function parseConfig(options?: WidgetOptions): ParsedConfig {
+  console.log('🔍 TalkAI Widget Config: Starting parseConfig...');
+  
   const configs = [
     { source: 'window', config: getWindowConfig() },
     { source: 'query', config: getQueryConfig() },
@@ -195,6 +241,8 @@ export function parseConfig(options?: WidgetOptions): ParsedConfig {
     { source: 'script', config: getScriptConfig() },
     { source: 'options', config: options || null }
   ];
+  
+  console.log('🔍 TalkAI Widget Config: All configs:', configs);
   
   const config = mergeConfigs(configs);
   const errors = validateConfig(config);

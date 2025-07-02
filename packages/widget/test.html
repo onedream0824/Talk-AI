@@ -101,14 +101,51 @@
         <div id="console" class="console">Initializing test page...\n</div>
     </div>
     
+    <!-- Mock VAPI SDK for testing -->
+    <script>
+        // Mock VAPI SDK to prevent network requests during testing
+        window.Vapi = {
+            createAssistant: function(options) {
+                console.log('Mock VAPI: createAssistant called with', options);
+                return Promise.resolve({
+                    id: 'mock-assistant',
+                    start: function() {
+                        console.log('Mock VAPI: start called');
+                        return Promise.resolve({
+                            id: 'mock-session',
+                            connectionState: 'connected',
+                            isConnected: true,
+                            on: function(event, callback) {
+                                console.log('Mock VAPI: event listener added for', event);
+                            },
+                            off: function(event, callback) {
+                                console.log('Mock VAPI: event listener removed for', event);
+                            },
+                            stop: function() {
+                                console.log('Mock VAPI: stop called');
+                            }
+                        });
+                    },
+                    stop: function() {
+                        console.log('Mock VAPI: assistant stop called');
+                    },
+                    on: function(event, callback) {
+                        console.log('Mock VAPI: assistant event listener added for', event);
+                    }
+                });
+            }
+        };
+        
+        console.log('Mock VAPI SDK loaded for testing');
+    </script>
+    
     <!-- TalkAI Widget Script -->
     <script 
-        src="./dist/widget.js" 
+        src="/widget.umd.js" 
         data-agent-id="test-agent-123"
         data-api-key="test-key"
         data-position="bottom-right"
-        data-theme="light"
-        async>
+        data-theme="light">
     </script>
     
     <script>

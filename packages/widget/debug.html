@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Widget Debug</title>
+</head>
+<body>
+    <h1>Widget Debug Page</h1>
+    <div id="output"></div>
+    
+    <!-- TalkAI Widget Script -->
+    <script 
+        src="./dist/widget.js" 
+        data-agent-id="test-agent-123"
+        data-color="#007bff"
+        data-position="bottom-right">
+    </script>
+    
+    <script>
+        function log(message) {
+            console.log(message);
+            const output = document.getElementById('output');
+            output.innerHTML += `<p>${message}</p>`;
+        }
+        
+        // Wait for widget to load
+        setTimeout(() => {
+            log('=== Widget Debug ===');
+            log('window.TalkAIWidget: ' + typeof window.TalkAIWidget);
+            log('window.TalkAIWidgetAPI: ' + typeof window.TalkAIWidgetAPI);
+            
+            // Check if script tag exists
+            const scripts = document.querySelectorAll('script[data-agent-id]');
+            log('Scripts with data-agent-id: ' + scripts.length);
+            
+            // Check if button exists
+            const button = document.querySelector('#talkai-widget-button');
+            log('Widget button found: ' + !!button);
+            
+            if (window.TalkAIWidget) {
+                log('Widget methods: ' + Object.getOwnPropertyNames(Object.getPrototypeOf(window.TalkAIWidget)));
+            }
+        }, 2000);
+    </script>
+</body>
+</html> 
