@@ -64,8 +64,8 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     // Generate unique agent ID for customer
     const agentId = `agent_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
 
-    // Generate widget code
-    const widgetCode = generateWidgetCode(agentId, request);
+    // Generate widget code with the actual VAPI assistant ID
+          const widgetCode = generateWidgetCode(assistant.id, env.VAPI_PUBLIC_KEY, domain);
 
     // Store agent in database using direct table insertion
     try {
@@ -247,9 +247,28 @@ async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promi
   return await response.json();
 }
 
-function generateWidgetCode(agentId: string, request: Request): string {
-  // Dynamically determine API URL from the current request
-  const url = new URL(request.url);
-  const apiUrl = `${url.protocol}//${url.host}`;
-  return `<script src="${apiUrl}/widget.js" data-agent="${agentId}"></script>`;
+function generateWidgetCode(assistantId: string, publicKey: string, domain: string): string {
+  // Use the new official Vapi Web Widget instead of custom implementation
+  const companyName = domain.replace(/^www\./, '').replace(/\.(com|org|net|io)$/, '');
+  const widgetHtml = `<vapi-widget 
+    mode="voice" 
+    theme="light" 
+    base-color="#ffffff" 
+    accent-color="#cf57ff" 
+    button-base-color="#ffffff" 
+    button-accent-color="#000000" 
+    radius="large" 
+    size="compact" 
+    position="bottom-right" 
+    main-label="Talk with ${companyName}" 
+    start-button-text="Start" 
+    end-button-text="End Call" 
+    require-consent="true" 
+    local-storage-key="talkai_widget_consent" 
+    show-transcript="true" 
+    public-key="${publicKey}" 
+    assistant-id="${assistantId}">
+  </vapi-widget>
+  <script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
+  return widgetHtml;
 } 

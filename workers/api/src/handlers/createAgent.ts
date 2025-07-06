@@ -328,7 +328,8 @@ export async function createAgent(request: Request, env: any): Promise<Response>
     };
 
     // Generate widget code
-    const widgetCode = generateWidgetCode(assistantId);
+    const companyName = site.company_name || site.domain.replace(/^www\./, '').replace(/\.(com|org|net|io)$/, '');
+    const widgetCode = generateWidgetCode(assistantId, env.VAPI_PUBLIC_KEY, companyName);
 
     // Create final response
     const response = {
@@ -406,6 +407,28 @@ async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promi
   return { id: result.id };
 }
 
-function generateWidgetCode(agentId: string): string {
-  return `<script src="https://talkai.com/widget.js" data-agent="${agentId}"></script>`;
+function generateWidgetCode(assistantId: string, publicKey: string, companyName: string): string {
+  // Use the new official Vapi Web Widget instead of custom implementation
+  return `<!-- TalkAI Voice Widget - Powered by Vapi -->
+<vapi-widget 
+  mode="voice" 
+  theme="light" 
+  base-color="#ffffff" 
+  accent-color="#cf57ff" 
+  button-base-color="#ffffff" 
+  button-accent-color="#000000" 
+  radius="large" 
+  size="compact" 
+  position="bottom-right" 
+  main-label="Talk with ${companyName}" 
+  start-button-text="Start" 
+  end-button-text="End Call" 
+  require-consent="true" 
+  local-storage-key="talkai_widget_consent" 
+  show-transcript="true" 
+  public-key="${publicKey}" 
+  assistant-id="${assistantId}">
+</vapi-widget>
+
+<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
 } 

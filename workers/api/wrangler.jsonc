@@ -80,10 +80,10 @@
 	 */
 	// "services": [{ "binding": "MY_SERVICE", "service": "my-service" }]
 
-	// "migrations": [
-	//	{
-	//		"tag": "v1", 
-	//		"new_classes": ["SessionManager"]
-	//	}
-	// ]
+	"migrations": [
+		{
+			"tag": "v1", 
+			"new_sqlite_classes": ["AgentConfig"]
+		}
+	]
 }

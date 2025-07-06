@@ -100,8 +100,8 @@ export async function handleSnippet(request: Request, env: Env): Promise<Respons
 
     const { jwt } = await jwtResponse.json();
 
-    // Generate the HTML snippet with JWT
-    const snippet = generateSnippetHTML(jwt, agentConfig);
+    // Generate the HTML snippet with public key (new widget doesn't use JWT)
+    const snippet = generateSnippetHTML(env.VAPI_PUBLIC_KEY, agentConfig);
 
     return new Response(snippet, {
       status: 200,
@@ -171,47 +171,31 @@ function getRateLimitsForPlan(plan: string): { callsPerHour: number; callsPerDay
   }
 }
 
-function generateSnippetHTML(jwt: string, agentConfig: VoiceAgentRecord): string {
-  return `<script 
-  src="https://cdn.vapi.ai/web.js"
-  crossorigin="anonymous">
-</script>
-<script>
-(function() {
-  // TalkAI Voice Assistant - Powered by VAPI
-  const jwt = '${jwt}';
-  
-  if (typeof window.Vapi !== 'undefined') {
-    // Initialize VAPI with JWT
-    const vapi = new window.Vapi({
-      publicKey: jwt,
-      baseUrl: 'https://api.vapi.ai'
-    });
-    
-    // Create voice bubble with customization
-    vapi.createBubble({
-      position: 'bottom-right',
-      color: '#667eea',
-      size: 'medium',
-      theme: 'modern'
-    });
-    
-    // Optional: Add event listeners
-    vapi.on('call-start', () => {
-      console.log('Voice call started');
-    });
-    
-    vapi.on('call-end', () => {
-      console.log('Voice call ended');
-    });
-    
-    // Store reference for debugging
-    window.talkaiVapi = vapi;
-  } else {
-    console.error('VAPI not loaded. Please check your internet connection.');
-  }
-})();
-</script>
+function generateSnippetHTML(publicKey: string, agentConfig: VoiceAgentRecord): string {
+  const companyName = agentConfig.domain.replace(/^www\./, '').replace(/\.(com|org|net|io)$/, '');
+  return `<!-- TalkAI Voice Widget - Powered by Vapi -->
+<vapi-widget 
+  mode="voice" 
+  theme="light" 
+  base-color="#ffffff" 
+  accent-color="#cf57ff" 
+  button-base-color="#ffffff" 
+  button-accent-color="#000000" 
+  radius="large" 
+  size="compact" 
+  position="bottom-right" 
+  main-label="Talk with ${companyName}" 
+  start-button-text="Start" 
+  end-button-text="End Call" 
+  require-consent="true" 
+  local-storage-key="talkai_widget_consent" 
+  show-transcript="true" 
+  public-key="${publicKey}" 
+  assistant-id="${agentConfig.vapi_assistant_id}">
+</vapi-widget>
+
+<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>
+
 <!-- 
   TalkAI Voice Widget
   Domain: ${agentConfig.domain}
