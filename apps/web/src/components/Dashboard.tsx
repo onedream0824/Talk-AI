@@ -143,8 +143,21 @@ export default function Dashboard() {
         });
         
         console.log('Dashboard: Loaded agent settings for:', primaryAgent.domain);
+        
+        // NOW it's safe to clear onboarding data - we successfully loaded an agent
+        console.log('Dashboard: Successfully loaded agent, clearing onboarding data...');
+        try {
+          const { useOnboardingStore } = await import('../store/onboardingStore');
+          const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
+          clearAfterDashboardNavigation();
+          console.log('Dashboard: Onboarding data cleared successfully');
+        } catch (clearError) {
+          console.warn('Dashboard: Failed to clear onboarding data:', clearError);
+        }
+        
       } else {
         console.log('Dashboard: No active agents found for user');
+        // Don't clear onboarding data if no agents found - user might need it for recovery
       }
     } catch (error) {
       console.error('Error loading agent settings:', error);

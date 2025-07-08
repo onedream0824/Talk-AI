@@ -332,18 +332,25 @@ export async function createAgentForAuthUser(request: Request, env: any): Promis
 
     console.log('Creating agent for authenticated user:', user.email);
 
-    // Check if user already has an agent for this domain
+    // Check for existing agent directly
     const { data: existingAgent } = await supabase
       .from('voice_agents')
-      .select('agent_id')
+      .select('agent_id, vapi_assistant_id, widget_code, first_message')
       .eq('user_id', user.id)
       .eq('domain', domain)
       .single();
 
     if (existingAgent) {
+      console.log('Agent already exists for this domain:', existingAgent.agent_id);
+      
       return Response.json({ 
+        success: false,
         error: 'Agent already exists for this domain',
-        agentId: existingAgent.agent_id 
+        agentId: existingAgent.agent_id,
+        assistantId: existingAgent.vapi_assistant_id,
+        widgetCode: existingAgent.widget_code,
+        firstMessage: existingAgent.first_message,
+        existing: true
       }, { status: 409 });
     }
 
@@ -401,7 +408,9 @@ export async function createAgentForAuthUser(request: Request, env: any): Promis
     });
 
     if (!assistantResponse.ok) {
-      throw new Error(`VAPI assistant creation failed: ${assistantResponse.status}`);
+      const error = `VAPI assistant creation failed: ${assistantResponse.status}`;
+      console.error('VAPI Error:', error);
+      throw new Error(error);
     }
 
     const assistantData = await assistantResponse.json();
@@ -409,8 +418,9 @@ export async function createAgentForAuthUser(request: Request, env: any): Promis
 
     // Generate widget code
     const widgetCode = `<!-- TalkAI Widget -->\n<script src=\"https://cdn.talkai.au/widget.js\" data-agent-id=\"${agentId}\" async></script>`;
+    const firstMessage = `Hi! Welcome to ${domain}. How can I help you today?`;
 
-    // Store in Supabase - linked to authenticated user
+    // Store in Supabase directly - linked to authenticated user
     const { error: insertError } = await supabase
       .from('voice_agents')
       .insert({
@@ -423,7 +433,7 @@ export async function createAgentForAuthUser(request: Request, env: any): Promis
         customer_name: paymentName,
         customer_email: paymentEmail,
         widget_code: widgetCode,
-        first_message: `Hi! Welcome to ${domain}. How can I help you today?`,
+        first_message: firstMessage,
         scraped_content: scrapedContent,
         stripe_session_id: stripeSessionId,
         status: 'active',
@@ -449,7 +459,7 @@ export async function createAgentForAuthUser(request: Request, env: any): Promis
       assistantId,
       domain,
       widgetCode,
-      firstMessage: `Hi! Welcome to ${domain}. How can I help you today?`,
+      firstMessage,
       message: 'Voice agent created successfully for authenticated user'
     });
 

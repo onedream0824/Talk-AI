@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
+import { createAgentSafely, isAgentCreationInProgress, releaseAgentCreationLock } from '../utils/agentCreationLock';
 
 interface AuthContextType {
   user: User | null;
@@ -22,39 +23,85 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [syncInProgress, setSyncInProgress] = useState(false);
 
-  // NEW: Production-ready agent creation for authenticated users
+  // NEW: Production-ready agent creation for authenticated users with locking
   const createAgentForAuthUser = async (user: User, retryCount = 0) => {
-    if (syncInProgress) {
-      console.log('AuthProvider: Agent creation already in progress, skipping...');
+    const { useOnboardingStore } = await import('../store/onboardingStore');
+    const store = useOnboardingStore.getState();
+    const domain = store.userData.domain;
+
+    // Check if we're already processing or if lock is active
+    if (syncInProgress || isAgentCreationInProgress(user.id, domain || 'talkai.au')) {
+      console.log('AuthProvider: Agent creation already in progress (locked), skipping...');
       return;
     }
 
-    setSyncInProgress(true);
-    
     try {
-      const { useOnboardingStore } = await import('../store/onboardingStore');
-      const store = useOnboardingStore.getState();
+      setSyncInProgress(true);
+      
       console.log('AuthProvider: Creating agent for authenticated user...');
       console.log('AuthProvider: User ID:', user.id);
       console.log('AuthProvider: User email:', user.email);
       console.log('AuthProvider: Onboarding data:', store.userData);
       
-      // Check if we have the essential data for agent creation
-      if (store.userData.domain && store.userData.selectedPlan && store.userData.voicePreference && 
-          store.userData.paymentStatus === 'completed') {
-        
-        // Get the auth token for API call
-        const { data: { session } } = await supabase.auth.getSession();
-        if (!session?.access_token) {
-          throw new Error('No valid session found');
-        }
+      // First, check if user already has an agent for the domain
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error('No valid session found');
+      }
 
-        // Update store with auth user info
+      // Check for existing agent for the domain (or talkai.au as default)
+      const targetDomain = domain || 'talkai.au';
+      const { data: existingAgents } = await supabase
+        .from('voice_agents')
+        .select('agent_id, domain, vapi_assistant_id')
+        .eq('user_id', user.id)
+        .eq('domain', targetDomain);
+
+      if (existingAgents && existingAgents.length > 0) {
+        console.log('AuthProvider: User already has an agent for', targetDomain, ':', existingAgents[0].agent_id);
+        
+        // Update store with existing agent data (don't clear it!)
+        store.updateUserData({
+          agentId: existingAgents[0].agent_id,
+          assistantId: existingAgents[0].vapi_assistant_id,
+          domain: targetDomain,
+          authUserId: user.id,
+          authUserEmail: user.email
+        });
+        
+        // Trigger event to notify Dashboard that agent is ready
+        window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
+          detail: { agentId: existingAgents[0].agent_id, success: true, existing: true } 
+        }));
+        
+        return; // Exit early - no need to create agent
+      }
+
+      // Check if we have the essential data for agent creation
+      // If missing, use sensible defaults instead of failing
+      const agentData = {
+        onboardingSessionId: store.userData.onboardingSessionId || `auth_${Date.now()}`,
+        domain: targetDomain,
+        voicePreference: store.userData.voicePreference || 'sarah',
+        plan: store.userData.selectedPlan || 'starter',
+        paymentEmail: store.userData.customerEmail || user.email,
+        paymentName: store.userData.customerName || user.email?.split('@')[0] || 'User',
+        stripeSessionId: store.userData.stripeSessionId || null
+      };
+
+      console.log('AuthProvider: Using agent data:', agentData);
+      
+      // Use the safe creation wrapper with locking
+      await createAgentSafely(user.id, targetDomain, async () => {
+        // Update store with auth user info BEFORE API call
         store.updateUserData({
           authUserId: user.id,
           authUserEmail: user.email,
-          paymentEmail: store.userData.customerEmail,
-          paymentName: store.userData.customerName
+          paymentEmail: agentData.paymentEmail,
+          paymentName: agentData.paymentName,
+          domain: agentData.domain,
+          voicePreference: agentData.voicePreference,
+          selectedPlan: agentData.plan
         });
 
         // Call the new production-ready API
@@ -64,15 +111,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             'Content-Type': 'application/json',
             'Authorization': `Bearer ${session.access_token}`
           },
-          body: JSON.stringify({
-            onboardingSessionId: store.userData.onboardingSessionId,
-            domain: store.userData.domain,
-            voicePreference: store.userData.voicePreference,
-            plan: store.userData.selectedPlan,
-            paymentEmail: store.userData.customerEmail,
-            paymentName: store.userData.customerName,
-            stripeSessionId: store.userData.stripeSessionId
-          })
+          body: JSON.stringify(agentData)
         });
 
         if (!response.ok) {
@@ -80,61 +119,76 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           console.error('AuthProvider: Agent creation failed:', {
             status: response.status,
             statusText: response.statusText,
-            error: errorText
+            error: errorText,
+            requestData: agentData
           });
+          
+          // If it's a 409 (duplicate), that's actually success
+          if (response.status === 409) {
+            console.log('AuthProvider: Agent already exists (409), treating as success');
+            const existingData = await response.json();
+            
+            // Update store with existing agent data
+            store.updateUserData({
+              agentId: existingData.agentId,
+              assistantId: existingData.assistantId,
+              widgetCode: existingData.widgetCode,
+              firstMessage: existingData.firstMessage
+            });
+
+            // Trigger success event
+            window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
+              detail: { agentId: existingData.agentId, success: true, existing: true } 
+            }));
+            
+            return existingData;
+          }
+          
           throw new Error(`Agent creation failed: ${response.status} - ${errorText}`);
         }
 
-        const agentData = await response.json();
-        console.log('AuthProvider: Agent created successfully:', agentData);
+        const responseData = await response.json();
+        console.log('AuthProvider: Agent created successfully:', responseData);
 
         // Update store with the created agent data
         store.updateUserData({
-          agentId: agentData.agentId,
-          assistantId: agentData.assistantId,
-          widgetCode: agentData.widgetCode,
-          firstMessage: agentData.firstMessage
+          agentId: responseData.agentId,
+          assistantId: responseData.assistantId,
+          widgetCode: responseData.widgetCode,
+          firstMessage: responseData.firstMessage,
+          paymentStatus: 'completed' // Mark as completed since we created the agent
         });
 
         console.log('AuthProvider: Successfully created agent for authenticated user');
         
         // Trigger event to notify Dashboard
         window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { agentId: agentData.agentId, success: true } 
+          detail: { agentId: responseData.agentId, success: true } 
         }));
         
-        // Clear onboarding data after successful creation
-        console.log('AuthProvider: Clearing onboarding data after successful agent creation');
-        const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
-        clearAfterDashboardNavigation();
+        // DON'T clear onboarding data here - let the user navigate first
+        // The data will be cleared when they actually use the dashboard successfully
         
-      } else {
-        console.log('AuthProvider: Incomplete data for agent creation, skipping');
-        console.log('  domain:', store.userData.domain);
-        console.log('  selectedPlan:', store.userData.selectedPlan);
-        console.log('  voicePreference:', store.userData.voicePreference);
-        console.log('  paymentStatus:', store.userData.paymentStatus);
-      }
+        return responseData;
+      });
       
-    } catch (error) {
+    } catch (error: any) {
       console.error('AuthProvider: Error creating agent for authenticated user:', error);
       
       // Retry logic for transient errors
-      if (retryCount < 3) {
+      if (retryCount < 3 && !error.message.includes('409')) {
         console.log(`AuthProvider: Retrying agent creation... (${retryCount + 1}/3)`);
         setTimeout(() => createAgentForAuthUser(user, retryCount + 1), 1000);
       } else {
         // Even on final failure, trigger event so user can access dashboard
         window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { error: true, message: 'Agent creation failed after retries' } 
+          detail: { error: true, message: error.message || 'Agent creation failed after retries' } 
         }));
       }
     } finally {
       setSyncInProgress(false);
     }
   };
-
-
 
   // Handle OAuth callback immediately if detected
   useEffect(() => {

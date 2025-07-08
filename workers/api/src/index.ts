@@ -1,14 +1,5 @@
 /**
  * Welcome to Cloudflare Workers! This is your first worker.
- *
- * - Run `npm run dev` in your terminal to start a development server
- * - Open a browser tab at http://localhost:8787/ to see your worker in action
- * - Run `npm run deploy` to publish your worker
- *
- * Bind resources to your worker in `wrangler.jsonc`. After adding bindings, a type definition for the
- * `Env` object can be regenerated with `npm run cf-typegen`.
- *
- * Learn more at https://developers.cloudflare.com/workers/
  */
 
 import { Env } from './types';
@@ -17,6 +8,7 @@ import { handleSiteScraper } from './handlers/siteScraper';
 import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
 import { createVoiceAgent, createAgentForAuthUser } from './handlers/createVoiceAgent';
+import { linkExistingAgent } from './handlers/linkExistingAgent';
 import { serveWidget } from './handlers/serveWidget';
 import { handleWidgetAnalytics } from './handlers/widgetAnalytics';
 import { handlePricing } from './handlers/pricing';
@@ -25,6 +17,7 @@ import { handleStripeWebhook } from './handlers/stripeWebhook';
 import { handleDemoWebSocket } from './handlers/demoWebSocket';
 import { handleSnippet } from './handlers/snippet';
 import { handleVapiCalls } from './handlers/vapiCalls';
+import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
 
 // Export Durable Objects
 export { AgentConfig } from './durable-objects/AgentConfig';
@@ -36,8 +29,8 @@ export default {
 		// CORS headers for all responses
 		const corsHeaders = {
 			'Access-Control-Allow-Origin': '*',
-			'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-			'Access-Control-Allow-Headers': 'Content-Type, DNT',
+			'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+			'Access-Control-Allow-Headers': 'Content-Type, Authorization, DNT',
 		};
 		
 		// Handle CORS preflight
@@ -139,6 +132,19 @@ export default {
 			return response;
 		}
 		
+		// NEW: Link existing anonymous agent to authenticated user
+		if (url.pathname === '/api/link-existing-agent' && request.method === 'POST') {
+			const { linkExistingAgent } = await import('./handlers/linkExistingAgent');
+			const response = await linkExistingAgent(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
 		if (url.pathname === '/api/price' && request.method === 'POST') {
 			const response = await handlePricing(request, env);
 			
@@ -188,6 +194,30 @@ export default {
 			return response;
 		}
 		
+		// NEW: Call polling endpoint for updating usage from VAPI
+		if (url.pathname === '/api/calls/poll' && request.method === 'POST') {
+			const response = await handleCallPolling(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// NEW: User usage statistics endpoint
+		if (url.pathname === '/api/usage/stats' && request.method === 'GET') {
+			const response = await getUserUsageStats(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
 		// Demo WebSocket proxy endpoint
 		if (url.pathname.startsWith('/api/demo/') && request.headers.get('Upgrade') === 'websocket') {
 			// WebSocket upgrades don't need CORS headers
@@ -218,7 +248,7 @@ export default {
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, WS /api/demo/:nonce, GET /health'
+			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, POST /api/calls/poll, GET /api/usage/stats, WS /api/demo/:nonce, GET /health'
 		}), {
 			status: 404,
 			headers: {
