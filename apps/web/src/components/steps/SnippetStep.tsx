@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
 import { useAuth } from '../AuthProvider';
+import { Copy, CheckCircle, Download, ExternalLink } from 'lucide-react';
 
 const SnippetStep: React.FC = () => {
   const navigate = useNavigate();
-  const { userData } = useOnboardingStore();
+  const { userData, clearAfterDashboardNavigation } = useOnboardingStore();
   const { user, signIn } = useAuth();
   const [copied, setCopied] = useState(false);
   const [snippet, setSnippet] = useState('');
@@ -87,6 +88,7 @@ ${userData.widgetCode}
 
   const handleGoToDashboard = async () => {
     if (user) {
+      // Navigate to dashboard - don't clear data yet, let AuthProvider handle the sync
       navigate('/dashboard');
     } else {
       setShowSignIn(true);

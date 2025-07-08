@@ -72,35 +72,79 @@ export default function Dashboard() {
     loadAgentSettings();
   }, [user]);
 
+  // Listen for agent sync completion to refresh data
+  useEffect(() => {
+    const handleAgentSyncComplete = (event: CustomEvent) => {
+      console.log('Dashboard: Agent sync complete, refreshing data...', event.detail);
+      
+      if (event.detail?.error) {
+        console.log('Dashboard: Agent sync had errors:', event.detail.message);
+        setSaveMessage(`⚠️ Agent setup had issues: ${event.detail.message || 'Unknown error'}. You can try creating a new agent or contact support.`);
+        setTimeout(() => setSaveMessage(''), 8000);
+      }
+      
+      // Always reload agent settings to check current state
+      loadAgentSettings();
+    };
+
+    window.addEventListener('agentSyncComplete', handleAgentSyncComplete as EventListener);
+    return () => window.removeEventListener('agentSyncComplete', handleAgentSyncComplete as EventListener);
+  }, []);
+
   const loadAgentSettings = async () => {
     if (!user) return;
 
     try {
+      // Debug logging
+      console.log('Dashboard: Loading agents for user ID:', user.id);
+      console.log('Dashboard: User email:', user.email);
+      
+      // First, let's check ALL agents in the database to see what user_ids exist
+      const { data: allAgents, error: allError } = await supabase
+        .from('voice_agents')
+        .select('agent_id, user_id, domain, status, customer_email')
+        .order('updated_at', { ascending: false });
+      
+      if (allAgents && allAgents.length > 0) {
+        console.log('Dashboard: All agents in database:', allAgents);
+        console.log('Dashboard: Looking for agents matching user_id:', user.id);
+      }
+
+      // Load all agents for the user, ordered by most recent
       const { data, error } = await supabase
         .from('voice_agents')
         .select('*')
         .eq('user_id', user.id)
-        .single();
+        .eq('status', 'active')
+        .order('updated_at', { ascending: false });
 
       if (error && error.code !== 'PGRST116') {
         console.error('Error loading agent settings:', error);
         return;
       }
 
-      if (data) {
+      if (data && data.length > 0) {
+        console.log('Dashboard: Found agents:', data.length);
+        console.log('Dashboard: Agent data:', data);
+        // Use the most recent agent as the primary one
+        const primaryAgent = data[0];
         setSettings({
-          agentId: data.id,
-          assistantId: data.assistant_id,
-          domain: data.domain || '',
-          voicePreference: data.voice_preference || 'sarah',
-          firstMessage: data.first_message || 'Hi! How can I help you today?',
+          agentId: primaryAgent.agent_id, // Use the correct agent_id field
+          assistantId: primaryAgent.vapi_assistant_id, // Use the correct vapi_assistant_id field
+          domain: primaryAgent.domain || '',
+          voicePreference: primaryAgent.voice_preference || 'sarah',
+          firstMessage: primaryAgent.first_message || 'Hi! How can I help you today?',
           customization: {
-            color: data.customization?.color || '#3B82F6',
-            position: data.customization?.position || 'bottom-right',
-            theme: data.customization?.theme || 'modern'
+            color: primaryAgent.customization?.color || '#cf57ff',
+            position: primaryAgent.customization?.position || 'bottom-right',
+            theme: primaryAgent.customization?.theme || 'light'
           },
-          plan: data.plan || 'free'
+          plan: primaryAgent.plan || 'starter'
         });
+        
+        console.log('Dashboard: Loaded agent settings for:', primaryAgent.domain);
+      } else {
+        console.log('Dashboard: No active agents found for user');
       }
     } catch (error) {
       console.error('Error loading agent settings:', error);
@@ -123,7 +167,8 @@ export default function Dashboard() {
           customization: settings.customization,
           updated_at: new Date().toISOString()
         })
-        .eq('user_id', user.id);
+        .eq('user_id', user.id)
+        .eq('agent_id', settings.agentId); // Ensure we're updating the correct agent
 
       if (error) throw error;
 
@@ -162,7 +207,31 @@ export default function Dashboard() {
   const getWidgetCode = () => {
     if (!settings) return '';
     
-    return `<script src="${window.location.origin}/widget.js" data-agent-id="${settings.agentId}" data-color="${settings.customization.color}" data-position="${settings.customization.position}"></script>`;
+    // Generate the new Vapi Web Widget code
+    const companyName = settings.domain ? 
+      settings.domain.replace(/^www\./, '').replace(/\.(com|org|net|io|co|ai)$/, '') : 
+      'AI Assistant';
+    
+    return `<vapi-widget 
+  mode="voice" 
+  theme="${settings.customization.theme}" 
+  base-color="#ffffff" 
+  accent-color="${settings.customization.color}" 
+  button-base-color="${settings.customization.color}" 
+  button-accent-color="#ffffff" 
+  radius="large" 
+  size="compact" 
+  position="${settings.customization.position}" 
+  main-label="Talk with ${companyName}" 
+  start-button-text="Start" 
+  end-button-text="End Call" 
+  require-consent="true" 
+  local-storage-key="talkai_widget_consent" 
+  show-transcript="true" 
+  public-key="17d89902-07c5-4a12-bb43-3ab0e95c525f" 
+  assistant-id="${settings.assistantId}">
+</vapi-widget>
+<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
   };
 
   const copyWidgetCode = async () => {
@@ -206,8 +275,8 @@ export default function Dashboard() {
         return <OverviewSection settings={settings} user={user} />;
       case 'profile':
         return <ProfileSection user={user} />;
-      case 'agent':
-        return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} />;
+              case 'agent':
+          return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} />;
       case 'content':
         return <ContentSection settings={settings} />;
       case 'conversations':

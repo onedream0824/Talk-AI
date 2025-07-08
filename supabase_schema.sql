@@ -17,12 +17,19 @@ CREATE TABLE voice_agents (
   agent_id TEXT NOT NULL UNIQUE, -- Our internal agent ID
   vapi_assistant_id TEXT NOT NULL, -- VAPI assistant ID
   domain TEXT NOT NULL,
+  company_name TEXT, -- Company name extracted from domain
+  monthly_visits INTEGER, -- Monthly website visits
+  content_source TEXT, -- Source of content (scraping, file, manual)
   voice_preference TEXT NOT NULL,
   first_message TEXT NOT NULL,
-  plan TEXT NOT NULL,
+  plan TEXT NOT NULL, -- Also support selected_plan for compatibility
+  selected_plan TEXT, -- Alternative plan field name
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'error', 'disabled')),
   widget_code TEXT NOT NULL,
   scraped_content TEXT,
+  customer_name TEXT, -- Customer name from onboarding
+  customer_email TEXT, -- Customer email from onboarding
+  stripe_session_id TEXT, -- Stripe payment session ID
   customization JSONB DEFAULT '{"color": "#667eea", "position": "bottom-right", "theme": "modern"}',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()

@@ -16,7 +16,7 @@ import { handleDomainLookup } from './handlers/domainLookup';
 import { handleSiteScraper } from './handlers/siteScraper';
 import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
-import { createVoiceAgent } from './handlers/createVoiceAgent';
+import { createVoiceAgent, createAgentForAuthUser } from './handlers/createVoiceAgent';
 import { serveWidget } from './handlers/serveWidget';
 import { handleWidgetAnalytics } from './handlers/widgetAnalytics';
 import { handlePricing } from './handlers/pricing';
@@ -118,6 +118,18 @@ export default {
 		
 		if (url.pathname === '/api/create-voice-agent' && request.method === 'POST') {
 			const response = await createVoiceAgent(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// NEW: Production-ready agent creation for authenticated users
+		if (url.pathname === '/api/create-agent-for-auth-user' && request.method === 'POST') {
+			const response = await createAgentForAuthUser(request, env);
 			
 			// Add CORS headers to response
 			Object.entries(corsHeaders).forEach(([key, value]) => {

@@ -9,6 +9,17 @@ interface CreateVoiceAgentRequest {
   userName: string;
 }
 
+// NEW: Session-based agent creation for authenticated users
+interface CreateAgentForAuthUserRequest {
+  onboardingSessionId: string;
+  domain: string;
+  voicePreference: string;
+  plan: string;
+  paymentEmail?: string;
+  paymentName?: string;
+  stripeSessionId?: string;
+}
+
 interface VapiAssistant {
   name: string;
   firstMessage: string;
@@ -271,4 +282,182 @@ function generateWidgetCode(assistantId: string, publicKey: string, domain: stri
   </vapi-widget>
   <script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
   return widgetHtml;
+}
+
+// NEW: Production-ready agent creation for authenticated users
+export async function createAgentForAuthUser(request: Request, env: any): Promise<Response> {
+  try {
+    const { 
+      onboardingSessionId, 
+      domain, 
+      voicePreference, 
+      plan, 
+      paymentEmail, 
+      paymentName, 
+      stripeSessionId 
+    }: CreateAgentForAuthUserRequest = await request.json();
+
+    // Validate required fields
+    if (!onboardingSessionId || !domain || !voicePreference) {
+      return Response.json({ 
+        error: 'Missing required fields',
+        required: ['onboardingSessionId', 'domain', 'voicePreference']
+      }, { status: 400 });
+    }
+
+    // Get authenticated user from JWT token
+    const authHeader = request.headers.get('Authorization');
+    if (!authHeader?.startsWith('Bearer ')) {
+      return Response.json({ 
+        error: 'Missing or invalid Authorization header' 
+      }, { status: 401 });
+    }
+
+    // Initialize Supabase with service role for auth verification
+    const supabase = createClient(
+      env.SUPABASE_URL,
+      env.SUPABASE_SERVICE_KEY
+    );
+
+    // Verify the JWT token and get user
+    const jwt = authHeader.substring(7);
+    const { data: { user }, error: authError } = await supabase.auth.getUser(jwt);
+    
+    if (authError || !user) {
+      console.error('Auth verification failed:', authError);
+      return Response.json({ 
+        error: 'Invalid or expired authentication token' 
+      }, { status: 401 });
+    }
+
+    console.log('Creating agent for authenticated user:', user.email);
+
+    // Check if user already has an agent for this domain
+    const { data: existingAgent } = await supabase
+      .from('voice_agents')
+      .select('agent_id')
+      .eq('user_id', user.id)
+      .eq('domain', domain)
+      .single();
+
+    if (existingAgent) {
+      return Response.json({ 
+        error: 'Agent already exists for this domain',
+        agentId: existingAgent.agent_id 
+      }, { status: 409 });
+    }
+
+    // Generate unique agent ID
+    const timestamp = Date.now();
+    const sanitizedDomain = domain.replace(/[^a-zA-Z0-9]/g, '_');
+    const agentId = `agent_${sanitizedDomain}_${timestamp}`;
+
+    // For production, scrape the domain content
+    let scrapedContent = '';
+    try {
+      const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`);
+      if (scrapeResponse.ok) {
+        const scrapeData = await scrapeResponse.json();
+        scrapedContent = scrapeData.content || '';
+      }
+    } catch (scrapeError) {
+      console.warn('Could not scrape domain content:', scrapeError);
+      scrapedContent = `Website content for ${domain} - a business that provides services to customers.`;
+    }
+
+    // Create VAPI assistant
+    const assistantResponse = await fetch('https://api.vapi.ai/assistant', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${env.VAPI_PROD_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        name: `${domain} Voice Assistant`,
+        model: {
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          temperature: 0.7,
+          maxTokens: 250,
+          messages: [{
+            role: 'system',
+            content: `You are a helpful customer service assistant for ${domain}. Use this information about the business: ${scrapedContent.substring(0, 1000)}. Keep responses concise and helpful.`
+          }]
+        },
+        voice: voicePreference === 'male' ? {
+          provider: '11labs',
+          voiceId: '21m00Tcm4TlvDq8ikWAM', // Male voice
+        } : {
+          provider: '11labs', 
+          voiceId: 'EXAVITQu4vr4xnSDxMaL', // Female voice
+        },
+        firstMessage: `Hi! Welcome to ${domain}. How can I help you today?`,
+        transcriber: {
+          provider: 'deepgram',
+          model: 'nova-2',
+          language: 'en-US',
+        },
+      }),
+    });
+
+    if (!assistantResponse.ok) {
+      throw new Error(`VAPI assistant creation failed: ${assistantResponse.status}`);
+    }
+
+    const assistantData = await assistantResponse.json();
+    const assistantId = assistantData.id;
+
+    // Generate widget code
+    const widgetCode = `<!-- TalkAI Widget -->\n<script src=\"https://cdn.talkai.au/widget.js\" data-agent-id=\"${agentId}\" async></script>`;
+
+    // Store in Supabase - linked to authenticated user
+    const { error: insertError } = await supabase
+      .from('voice_agents')
+      .insert({
+        agent_id: agentId,
+        vapi_assistant_id: assistantId,
+        domain: domain,
+        user_id: user.id, // Authenticated user ID
+        voice_preference: voicePreference,
+        plan: plan,
+        customer_name: paymentName,
+        customer_email: paymentEmail,
+        widget_code: widgetCode,
+        first_message: `Hi! Welcome to ${domain}. How can I help you today?`,
+        scraped_content: scrapedContent,
+        stripe_session_id: stripeSessionId,
+        status: 'active',
+        content_source: 'scraping'
+      });
+
+    if (insertError) {
+      console.error('Database insertion failed:', insertError);
+      throw new Error(`Database insertion failed: ${insertError.message}`);
+    }
+
+    console.log('Successfully created agent for authenticated user:', {
+      agentId,
+      assistantId,
+      userId: user.id,
+      userEmail: user.email,
+      domain
+    });
+
+    return Response.json({
+      success: true,
+      agentId,
+      assistantId,
+      domain,
+      widgetCode,
+      firstMessage: `Hi! Welcome to ${domain}. How can I help you today?`,
+      message: 'Voice agent created successfully for authenticated user'
+    });
+
+  } catch (error: any) {
+    console.error('Agent creation error for authenticated user:', error);
+    return Response.json({ 
+      error: 'Failed to create voice agent for authenticated user', 
+      details: error.message 
+    }, { status: 500 });
+  }
 } 

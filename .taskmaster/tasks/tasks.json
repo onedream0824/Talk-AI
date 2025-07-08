@@ -597,8 +597,62 @@
           15,
           12
         ],
-        "status": "in-progress",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Integrate Vapi REST GET /calls Endpoint",
+            "description": "Create a service in workers/api to fetch paginated call records from Vapi using GET /calls?assistantId={id}.",
+            "dependencies": [],
+            "details": "• Add env vars for Vapi base URL and auth token.\n• Implement typed fetch wrapper with retry and timeout.\n• Expose fetchVapiCalls({assistantId, cursor, limit}).\n• Log and handle API errors consistently with existing logger.\n• Write unit mocks for happy/edge/error cases.",
+            "status": "done",
+            "testStrategy": "Jest unit tests using nock to stub Vapi responses; verify correct query params, retry logic, and error mapping."
+          },
+          {
+            "id": 2,
+            "title": "Merge Vapi Calls with Local Transcripts in Backend",
+            "description": "Extend the conversations repository to join fetched Vapi calls with the local conversations table on vapi_call_id and compute sentiment field.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Create SQL/Prisma query joining conversations on vapi_call_id.\n• Add cursor-based pagination (nextCursor) on created_at.\n• Return shape: {id, callerName, startedAt, duration, sentiment}.\n• Cache merged results in Redis for 5 min to reduce Vapi traffic.",
+            "status": "done",
+            "testStrategy": "Integration tests against test DB verifying correct join, pagination boundaries, cache hits/misses, and sentiment mapping."
+          },
+          {
+            "id": 3,
+            "title": "Expose Conversations Endpoint to Frontend",
+            "description": "Add /api/conversations?assistantId=&cursor=&limit= to workers/api and GraphQL resolver in apps/web to surface merged data.",
+            "dependencies": [
+              2
+            ],
+            "details": "• Validate query params, default limit 25.\n• Serialize nextCursor token.\n• Re-use existing auth middleware.\n• Update OpenAPI/GraphQL schema definitions.",
+            "status": "done",
+            "testStrategy": "Supertest endpoint tests asserting status codes, data structure, auth failure, and pagination cursors."
+          },
+          {
+            "id": 4,
+            "title": "Build Conversations Tab UI with Paginated Table",
+            "description": "Implement React components in apps/web to display conversations with sentiment badges and load-more pagination.",
+            "dependencies": [
+              3
+            ],
+            "details": "• Create useConversations hook calling GraphQL query with cursor.\n• Render Table component with columns: Caller, Date, Duration, Sentiment (badge colored by score).\n• InfiniteScroll or Load More button depending on design.\n• Loading & empty states following design system.\n• Add storybook stories for table and badge.",
+            "status": "done",
+            "testStrategy": "React Testing Library component tests for rendering, pagination trigger, error states; visual regression via Chromatic."
+          },
+          {
+            "id": 5,
+            "title": "End-to-End Testing and QA Sign-off",
+            "description": "Validate full flow from Vapi to UI, including pagination and sentiment display, in staging.",
+            "dependencies": [
+              4
+            ],
+            "details": "• Cypress E2E test: seed test assistant & calls, navigate to PortalDashboard → Conversations Tab, scroll/load multiple pages, assert data consistency.\n• Performance check: network calls ≤2 per page.\n• Accessibility audit using axe.\n• Prepare QA checklist and release notes.",
+            "status": "done",
+            "testStrategy": "Cypress workflow in CI; include snapshot of API responses to detect regressions; manual QA checklist for edge cases."
+          }
+        ]
       },
       {
         "id": 17,
@@ -611,8 +665,63 @@
           12,
           16
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "in-progress",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Create VapiVoiceService",
+            "description": "Build a typed service layer to wrap Vapi API endpoints for voices and assistant settings.",
+            "dependencies": [],
+            "details": "• Add src/services/VapiVoiceService.ts.\n• Implement getVoices(): Promise<Voice[]> (GET /voices).\n• Implement patchAssistantVoice(assistantId, payload): Promise<Assistant> (PATCH /assistants/{id}).\n• Define TypeScript interfaces Voice, TtsConfig, Assistant.\n• Expose abort-controller support for request cancellation.\n<info added on 2025-07-06T04:55:37.725Z>\n• Integrate Supabase client: after a successful PATCH, update voice_agents where id = currentAgentId, setting vapi_assistant_id to the returned assistant.id and voice_preference to selectedVoice.name.  \n• Accept optional customization parameter extracted from voice_agents.customization for future widget-style linkage (stub only, no API call yet).  \n• Extend Assistant interface with: id: string; voice_settings: { voice_id: string }; metadata?: Record<string, any>.  \n• Extend Voice interface with: id: string; name: string; gender?: 'male' | 'female' | 'neutral'; locale?: string.  \n• TtsConfig interface: { stability?: number; similarity_boost?: number; style?: number; use_speaker_boost?: boolean }.  \n• getVoices(): issue GET /voices, map response to Voice[], cache in-memory for 5 min, and support abort signal.\n</info added on 2025-07-06T04:55:37.725Z>",
+            "status": "done",
+            "testStrategy": "Use Jest with msw to mock GET /voices and PATCH /assistants routes. Verify correct URLs, method, headers, and response typing."
+          },
+          {
+            "id": 2,
+            "title": "Develop VoiceSelector UI Component",
+            "description": "Create reusable component for voice dropdown, speed and pitch sliders, and local preview button.",
+            "dependencies": [
+              1
+            ],
+            "details": "• Path: src/components/VoiceSelector/index.tsx.\n• On mount, call VapiVoiceService.getVoices() and store in component state.\n• Render Select for voices and two RangeInputs for speed & pitch (min/max derived from API metadata).\n• Expose onChange(voiceId, ttsConfig) callback to parent.\n• Provide basic styling matching ThemeEditor patterns.\n<info added on 2025-07-06T05:01:11.901Z>\n• Adapt component for use inside AgentSection (Dashboard) instead of onboarding; ensure classNames & layout match existing Dashboard UI patterns (`.agent-section`, `.fieldset`, etc.).  \n• Replace hard-coded voice list in AgentSection with <VoiceSelector>; remove legacy dropdown from parent.  \n• Add voice preview: each Select option exposes a hover “Play” icon; on click, call VapiVoiceService.getPreview(voiceId, sampleText?) and stream returned audio via HTMLAudioElement.  \n• When a voice is chosen, in addition to firing onChange(voiceId, ttsConfig) also:  \n  – invoke VapiVoiceService.updateAssistant(assistantId, { voiceId, ttsConfig }) to persist to Vapi,  \n  – call Supabase.update('assistants', assistantId, { voice_id: voiceId, tts_config: ttsConfig }).  \n• Accept new props: assistantId (string), onSave?(Promise) for parent-handled persistence state. Show saving spinner while API/Supabase calls are in flight; surface errors via Dashboard toast system.  \n• Support language filter: if AgentSection passes language prop, pre-filter voices list by that language code.  \n• Maintain compatibility with RangeInputs for speech rate & pitch; default values pulled from previously saved ttsConfig when mounting.\n</info added on 2025-07-06T05:01:11.901Z>\n<info added on 2025-07-06T05:12:54.692Z>\n• Replace temporary/default imports in src/components/VoiceSelector/index.tsx with the new named exports:  \n  `import { VapiVoiceService, Voice, TtsConfig } from '@/services/VapiVoiceService'` (pull in Assistant/VoiceUpdatePayload where needed).  \n• Delete any local interface duplicates; rely on the service-provided typings for Voice, TtsConfig, Assistant, and VoiceUpdatePayload.  \n• Confirm compile passes and the dashboard loads without the previous “module export” error, with VoiceSelector successfully fetching and rendering voices.\n</info added on 2025-07-06T05:12:54.692Z>\n<info added on 2025-07-06T05:16:57.516Z>\n• Hotfix: reverted mistaken onboarding-related changes so the Dashboard compiles again—removed VoiceSelector import from Dashboard.tsx, deleted non-existent setSaving prop from AgentSection definition & call, and reinstated original hard-coded voice dropdown (sarah, james, emma).\n</info added on 2025-07-06T05:16:57.516Z>",
+            "status": "in-progress",
+            "testStrategy": "Component tests with React Testing Library: ensure voices populate, sliders emit correct values, and onChange fires with combined payload."
+          },
+          {
+            "id": 3,
+            "title": "Integrate VoiceSelector into ThemeEditor Section of Dashboard",
+            "description": "Embed VoiceSelector inside Dashboard.tsx ThemeEditor panel, wiring it to current assistant state.",
+            "dependencies": [
+              1,
+              2
+            ],
+            "details": "• Import VoiceSelector and render when ThemeEditor tab 'Voice & Style' selected.\n• Pass current assistant.voiceId and ttsConfig to VoiceSelector as initial values.\n• Collect updated values and trigger save action through context/store.\n<info added on 2025-07-06T05:20:19.166Z>\n• Align data mapping with latest Supabase schema:\n  – Read/write `agent_id` (not `id`) and `vapi_assistant_id` (not `assistant_id`) when loading/saving voice settings.  \n  – Invoke the updated `saveSettings` helper, passing `{ agent_id, voiceId, ttsConfig }` for scoped persistence.\n\n• On mount, call the new `loadAgentSettings()`:\n  – Retrieve all active agents for the signed-in user.  \n  – Select the most recently updated agent as the primary source of initial `voiceId` / `ttsConfig` passed to `VoiceSelector`.\n\n• After a successful save, trigger refreshed widget snippet generation via `getWidgetCode()` so the embedded script reflects the updated voice & assistant IDs.\n\n• Add try/catch blocks around all Supabase interactions and forward errors to the enhanced AuthProvider logging utilities.\n</info added on 2025-07-06T05:20:19.166Z>\n<info added on 2025-07-06T05:35:53.398Z>\n• Refactor Supabase helpers used by ThemeEditor/VoiceSelector  \n  – Replace all `.single()` look-ups with `.maybeSingle()` to prevent 406 “No record” responses.  \n  – Trap `error.code === '23505'` (unique_violation) when inserting `agent_id`; on conflict, switch to an `update` to reuse the existing row.  \n\n• Augment onboarding sync logic  \n  – After Google signup, attempt an “upsert-then-update” flow that merges onboarding data into the existing agent and deletes any orphaned temp rows.  \n  – On completion, re-invoke `loadAgentSettings()` so the ThemeEditor receives the now-valid `voiceId`/`ttsConfig`.  \n\n• Harden error handling  \n  – Wrap every Supabase call in try/catch and forward to `AuthProvider.logError`, but allow UI to fall back to blank state instead of crashing.  \n\n• Confirmed outcome: dashboard and VoiceSelector render without 406/409 errors, and agent data loads on first visit.\n</info added on 2025-07-06T05:35:53.398Z>\n<info added on 2025-07-06T05:43:28.961Z>\n• Enhance `/dashboard` entry flow  \n  – In `App.tsx`, parse `assistantId`, `voiceId`, `agentId`, etc. from URL search params even when users land directly on the dashboard (e.g., after Google auth).  \n  – Persist extracted values to the onboarding store, then clean the URL to avoid duplicate processing.  \n\n• Implement `createAgentAfterPayment()` fallback  \n  – When the onboarding store contains payment and voice data but still lacks `assistantId`, auto-invoke this helper to mint the missing Voiceflow agent, returning `{ agent_id, vapi_assistant_id }`.  \n  – On success, immediately call `loadAgentSettings()` so ThemeEditor/VoiceSelector receive the freshly created IDs.  \n\n• Add granular debug logging  \n  – AuthProvider: log each step of onboarding → agent sync, including payloads and Supabase responses.  \n  – Dashboard: log agent loading lifecycle and any automatic creation attempts.  \n  – Enable logs only in `process.env.NODE_ENV !== 'production'`.  \n\n• Finalize error resilience  \n  – Ensure every remaining Supabase `select`/`insert` uses `.maybeSingle()` and wraps a `try/catch` that routes errors to `AuthProvider.logError`.  \n  – Confirm unique-constraint (`23505`) handler now updates instead of inserts, eliminating “No assistant found” edge cases.\n</info added on 2025-07-06T05:43:28.961Z>",
+            "status": "done",
+            "testStrategy": "Interactive Cypress test: open Dashboard, switch to Voice & Style, verify initial state matches API data."
+          },
+          {
+            "id": 4,
+            "title": "Implement Optimistic PATCH Logic with Error Rollback",
+            "description": "Add state management (React Query or Redux Toolkit Query) to optimistically update UI when saving voice changes.",
+            "dependencies": [
+              3
+            ],
+            "details": "• Create mutation using VapiVoiceService.patchAssistantVoice.\n• On save, immediately update assistant state in cache (optimistic), then send PATCH.\n• If request fails, rollback cache and surface toast error.\n• Disable Save button if no changes or mutation in flight.",
+            "status": "pending",
+            "testStrategy": "Unit test mutation: simulate success and failure paths; ensure rollback occurs on error and UI reflects reverted values."
+          },
+          {
+            "id": 5,
+            "title": "End-to-End Verification and Documentation",
+            "description": "Write full-flow E2E tests and update project docs with new voice capabilities.",
+            "dependencies": [
+              4
+            ],
+            "details": "• Cypress E2E: user selects new voice, adjusts speed/pitch, saves, refreshes page, sees persisted settings.\n• Add README section and Storybook story for VoiceSelector detailing props and usage.",
+            "status": "pending",
+            "testStrategy": "CI pipeline runs Cypress suite against stubbed API; fail build if voice settings not persisted or mismatch."
+          }
+        ]
       },
       {
         "id": 18,
@@ -850,7 +959,7 @@
     ],
     "metadata": {
       "created": "2025-06-25T03:08:28.984Z",
-      "updated": "2025-07-02T00:09:47.724Z",
+      "updated": "2025-07-06T05:20:46.509Z",
       "description": "Tasks for master context"
     }
   }
