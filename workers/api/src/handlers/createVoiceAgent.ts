@@ -46,38 +46,6 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
       return Response.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    // Create system prompt based on scraped content
-    const systemPrompt = generateSystemPrompt(domain, scrapedContent);
-    
-    // Generate first message based on domain
-    const firstMessage = generateFirstMessage(domain);
-    
-    // Map voice preference to VAPI voice ID
-    const voiceId = mapVoicePreference(voicePreference);
-
-    // Create VAPI assistant
-    const assistant = await createVapiAssistant({
-      name: `${domain} Voice Assistant`,
-      firstMessage,
-      model: {
-        provider: "openai",
-        model: "gpt-4o-mini",
-        messages: [
-          { role: "system", content: systemPrompt }
-        ]
-      },
-      voice: {
-        provider: "11labs",
-        voiceId
-      }
-    }, env.VAPI_PROD_KEY);
-
-    // Generate unique agent ID for customer
-    const agentId = `agent_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
-
-    // Generate widget code with the actual VAPI assistant ID
-          const widgetCode = generateWidgetCode(assistant.id, env.VAPI_PUBLIC_KEY, domain);
-
     // Store agent in database using direct table insertion
     try {
       const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
@@ -112,6 +80,73 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
         tempUserId = newUser.id;
       }
 
+      // Check if agent already exists for this user/domain combination
+      const { data: existingAgent } = await supabase
+        .from('voice_agents')
+        .select('*')
+        .eq('user_id', tempUserId)
+        .eq('domain', domain)
+        .single();
+
+      if (existingAgent) {
+        console.log('Agent already exists for user/domain:', {
+          agentId: existingAgent.agent_id,
+          tempUserId,
+          assistantId: existingAgent.vapi_assistant_id,
+          domain
+        });
+
+        // Return existing agent data
+        return new Response(JSON.stringify({
+          success: true,
+          agentId: existingAgent.agent_id,
+          assistantId: existingAgent.vapi_assistant_id,
+          widgetCode: existingAgent.widget_code,
+          firstMessage: existingAgent.first_message,
+          domain: existingAgent.domain,
+          voice: existingAgent.voice_preference,
+          tempUserId,
+          userEmail,
+          userName,
+          existing: true
+        }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+
+      // Create system prompt based on scraped content
+      const systemPrompt = generateSystemPrompt(domain, scrapedContent);
+      
+      // Generate first message based on domain
+      const firstMessage = generateFirstMessage(domain);
+      
+      // Map voice preference to VAPI voice ID
+      const voiceId = mapVoicePreference(voicePreference);
+
+      // Create VAPI assistant
+      const assistant = await createVapiAssistant({
+        name: `${domain} Voice Assistant`,
+        firstMessage,
+        model: {
+          provider: "openai",
+          model: "gpt-4o-mini",
+          messages: [
+            { role: "system", content: systemPrompt }
+          ]
+        },
+        voice: {
+          provider: "11labs",
+          voiceId
+        }
+      }, env.VAPI_PROD_KEY);
+
+      // Generate unique agent ID for customer
+      const agentId = `agent_${domain.replace(/[^a-zA-Z0-9]/g, '_')}_${Date.now()}`;
+
+      // Generate widget code with the actual VAPI assistant ID
+      const widgetCode = generateWidgetCode(assistant.id, env.VAPI_PUBLIC_KEY, domain);
+
       // Insert the voice agent record
       const { data: agentRecord, error: agentError } = await supabase
         .from('voice_agents')
@@ -142,6 +177,38 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
           hint: agentError.hint,
           code: agentError.code
         });
+        
+        // If it's a duplicate key error, that means agent already exists
+        if (agentError.code === '23505') {
+          // Try to get the existing agent
+          const { data: existingAgent } = await supabase
+            .from('voice_agents')
+            .select('*')
+            .eq('user_id', tempUserId)
+            .eq('domain', domain)
+            .single();
+
+          if (existingAgent) {
+            console.log('Found existing agent after duplicate key error:', existingAgent.agent_id);
+            return new Response(JSON.stringify({
+              success: true,
+              agentId: existingAgent.agent_id,
+              assistantId: existingAgent.vapi_assistant_id,
+              widgetCode: existingAgent.widget_code,
+              firstMessage: existingAgent.first_message,
+              domain: existingAgent.domain,
+              voice: existingAgent.voice_preference,
+              tempUserId,
+              userEmail,
+              userName,
+              existing: true
+            }), {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' }
+            });
+          }
+        }
+        
         throw new Error(`Agent insertion failed: ${agentError.message}`);
       }
 
@@ -177,25 +244,12 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
         code: dbError.code || ''
       });
       
-      // Continue without database storage for demo purposes
-      console.log('Agent created successfully but database storage failed - continuing...');
-      
-      return new Response(JSON.stringify({
-        success: true,
-        agentId,
-        assistantId: assistant.id,
-        widgetCode,
-        firstMessage,
-        domain,
-        voice: voicePreference,
-        tempUserId: crypto.randomUUID(),
-        userEmail,
-        userName,
-        warning: 'Database storage failed but agent creation succeeded'
-      }), {
-        status: 200,
-        headers: { 'Content-Type': 'application/json' }
-      });
+      // For demo purposes, we'll still return an error instead of creating orphaned VAPI assistants
+      return Response.json({ 
+        error: 'Database storage failed',
+        details: dbError.message,
+        retryable: true
+      }, { status: 500 });
     }
 
   } catch (error) {

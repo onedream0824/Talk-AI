@@ -59,7 +59,8 @@ async function createAgentAfterPayment(userData: any) {
         agentId: agentData.agentId,
         assistantId: agentData.assistantId,
         widgetCode: agentData.widgetCode,
-        firstMessage: agentData.firstMessage
+        firstMessage: agentData.firstMessage,
+        tempUserId: agentData.tempUserId
       });
       
       console.log('✅ Store updated with agent data');

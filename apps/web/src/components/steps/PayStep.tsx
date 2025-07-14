@@ -107,7 +107,8 @@ export default function PayStep() {
         agentId: result.agentId,
         assistantId: result.assistantId,
         widgetCode: result.widgetCode,
-        firstMessage: result.firstMessage
+        firstMessage: result.firstMessage,
+        tempUserId: result.tempUserId
       });
 
       return result;

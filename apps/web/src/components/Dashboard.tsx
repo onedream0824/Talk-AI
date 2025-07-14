@@ -100,9 +100,9 @@ export default function Dashboard() {
       console.log('Dashboard: User email:', user.email);
       
       // First, let's check ALL agents in the database to see what user_ids exist
-      const { data: allAgents, error: allError } = await supabase
+      const { data: allAgents } = await supabase
         .from('voice_agents')
-        .select('agent_id, user_id, domain, status, customer_email')
+        .select('agent_id, user_id, domain, status, customer_email, vapi_assistant_id, created_at')
         .order('updated_at', { ascending: false });
       
       if (allAgents && allAgents.length > 0) {
@@ -126,8 +126,58 @@ export default function Dashboard() {
       if (data && data.length > 0) {
         console.log('Dashboard: Found agents:', data.length);
         console.log('Dashboard: Agent data:', data);
-        // Use the most recent agent as the primary one
-        const primaryAgent = data[0];
+        
+        // WARNING: User has multiple agents - this shouldn't happen!
+        if (data.length > 1) {
+          console.warn('🚨 MULTIPLE AGENTS FOUND FOR USER:', data.length);
+          console.warn('🚨 This indicates a bug in agent creation process');
+          data.forEach((agent: any, index: number) => {
+            console.warn(`🚨 Agent ${index + 1}:`, {
+              domain: agent.domain,
+              assistantId: agent.vapi_assistant_id,
+              createdAt: agent.created_at,
+              agentId: agent.agent_id
+            });
+          });
+          
+          // IMPORTANT: If user has multiple agents, they've definitely completed onboarding
+          // Clear the onboarding data to prevent confusion and use the most recent agent
+          console.log('Dashboard: Multiple agents detected, clearing onboarding data to prevent confusion');
+          try {
+            const { useOnboardingStore } = await import('../store/onboardingStore');
+            const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
+            clearAfterDashboardNavigation();
+            console.log('Dashboard: Onboarding data cleared due to multiple agents');
+          } catch (clearError) {
+            console.warn('Dashboard: Failed to clear onboarding data:', clearError);
+          }
+        }
+        
+        // Smart agent selection: prioritize agent matching current onboarding domain
+        let primaryAgent = data[0]; // Default to most recent
+        
+        // Check if we have onboarding data with a domain
+        try {
+          const { useOnboardingStore } = await import('../store/onboardingStore');
+          const onboardingData = useOnboardingStore.getState().getUserData();
+          
+          if (onboardingData.domain && data.length > 1) {
+            // Look for agent matching the onboarding domain
+            const matchingAgent = data.find((agent: any) => agent.domain === onboardingData.domain);
+            if (matchingAgent) {
+              primaryAgent = matchingAgent;
+              console.log('Dashboard: Selected agent matching onboarding domain:', primaryAgent.domain, 'Assistant ID:', primaryAgent.vapi_assistant_id);
+            } else {
+              console.log('Dashboard: No agent found matching onboarding domain:', onboardingData.domain, 'using most recent');
+              console.log('Dashboard: Selected most recent agent:', primaryAgent.domain, 'Assistant ID:', primaryAgent.vapi_assistant_id);
+            }
+          } else {
+            console.log('Dashboard: No onboarding domain found, selected most recent agent:', primaryAgent.domain, 'Assistant ID:', primaryAgent.vapi_assistant_id);
+          }
+        } catch (importError) {
+          console.warn('Dashboard: Could not import onboarding store, using most recent agent:', primaryAgent.domain);
+        }
+        
         setSettings({
           agentId: primaryAgent.agent_id, // Use the correct agent_id field
           assistantId: primaryAgent.vapi_assistant_id, // Use the correct vapi_assistant_id field
@@ -220,7 +270,7 @@ export default function Dashboard() {
   const getWidgetCode = () => {
     if (!settings) return '';
     
-    // Generate the new Vapi Web Widget code
+    // Generate the VAPI Web Widget code using the assistant ID
     const companyName = settings.domain ? 
       settings.domain.replace(/^www\./, '').replace(/\.(com|org|net|io|co|ai)$/, '') : 
       'AI Assistant';
@@ -285,19 +335,19 @@ export default function Dashboard() {
   const renderSectionContent = () => {
     switch (activeSection) {
       case 'overview':
-        return <OverviewSection settings={settings} user={user} />;
+        return <OverviewSection settings={settings} />;
       case 'profile':
         return <ProfileSection user={user} />;
               case 'agent':
           return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} />;
       case 'content':
-        return <ContentSection settings={settings} />;
+        return <ContentSection />;
       case 'conversations':
         return <ConversationsSection settings={settings} />;
       case 'settings':
-        return <SettingsSection user={user} signOut={signOut} copyWidgetCode={copyWidgetCode} getWidgetCode={getWidgetCode} />;
+        return <SettingsSection signOut={signOut} copyWidgetCode={copyWidgetCode} getWidgetCode={getWidgetCode} />;
       default:
-        return <OverviewSection settings={settings} user={user} />;
+        return <OverviewSection settings={settings} />;
     }
   };
 
@@ -432,7 +482,7 @@ export default function Dashboard() {
 }
 
 // Section Components
-function OverviewSection({ settings, user }: { settings: AgentSettings; user: any }) {
+function OverviewSection({ settings }: { settings: AgentSettings }) {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -756,7 +806,7 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
   );
 }
 
-function ContentSection({ settings }: { settings: AgentSettings }) {
+function ContentSection() {
   return (
     <div className="space-y-6">
       {/* Content Management */}
@@ -1108,8 +1158,7 @@ function ConversationsSection({ settings }: { settings: AgentSettings }) {
   );
 }
 
-function SettingsSection({ user, signOut, copyWidgetCode, getWidgetCode }: {
-  user: any;
+function SettingsSection({ signOut, copyWidgetCode, getWidgetCode }: {
   signOut: () => void;
   copyWidgetCode: () => void;
   getWidgetCode: () => string;

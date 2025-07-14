@@ -38,7 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       setSyncInProgress(true);
       
-      console.log('AuthProvider: Creating agent for authenticated user...');
+      console.log('AuthProvider: Creating/linking agent for authenticated user...');
       console.log('AuthProvider: User ID:', user.id);
       console.log('AuthProvider: User email:', user.email);
       console.log('AuthProvider: Onboarding data:', store.userData);
@@ -76,6 +76,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         
         return; // Exit early - no need to create agent
       }
+
+      // NEW: Try to link existing anonymous agent first
+      console.log('AuthProvider: No agent found for user, trying to link existing anonymous agent...');
+      
+      try {
+        const linkResponse = await fetch('/api/link-existing-agent', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session.access_token}`
+          },
+          body: JSON.stringify({
+            domain: targetDomain,
+            tempUserId: store.userData.tempUserId // This was stored during onboarding
+          })
+        });
+
+        if (linkResponse.ok) {
+          const linkData = await linkResponse.json();
+          console.log('AuthProvider: Successfully linked existing agent:', linkData);
+          
+          if (linkData.success && linkData.agent) {
+            // Update store with linked agent data
+            store.updateUserData({
+              agentId: linkData.agent.agentId,
+              assistantId: linkData.agent.assistantId,
+              domain: linkData.agent.domain,
+              widgetCode: linkData.agent.widgetCode,
+              firstMessage: linkData.agent.firstMessage,
+              authUserId: user.id,
+              authUserEmail: user.email,
+              paymentStatus: 'completed'
+            });
+
+            // Trigger success event
+            window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
+              detail: { agentId: linkData.agent.agentId, success: true, linked: true } 
+            }));
+            
+            console.log('AuthProvider: Agent linking successful, exiting early');
+            return; // Exit early - agent was successfully linked
+          }
+        } else {
+          const linkError = await linkResponse.text();
+          console.log('AuthProvider: Agent linking failed:', linkResponse.status, linkError);
+          // Continue to create new agent if linking fails
+        }
+      } catch (linkError) {
+        console.log('AuthProvider: Agent linking error (continuing to create new):', linkError);
+        // Continue to create new agent if linking fails
+      }
+
+      // If no existing agent and linking failed, create a new one
+      console.log('AuthProvider: Creating new agent for authenticated user...');
 
       // Check if we have the essential data for agent creation
       // If missing, use sensible defaults instead of failing
@@ -115,17 +169,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         });
 
         if (!response.ok) {
-          const errorText = await response.text();
-          console.error('AuthProvider: Agent creation failed:', {
-            status: response.status,
-            statusText: response.statusText,
-            error: errorText,
-            requestData: agentData
-          });
-          
           // If it's a 409 (duplicate), that's actually success
           if (response.status === 409) {
             console.log('AuthProvider: Agent already exists (409), treating as success');
+            
+            // Parse the response data for existing agent info
             const existingData = await response.json();
             
             // Update store with existing agent data
@@ -143,6 +191,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             
             return existingData;
           }
+          
+          // For other errors, get error text
+          const errorText = await response.text();
+          console.error('AuthProvider: Agent creation failed:', {
+            status: response.status,
+            statusText: response.statusText,
+            error: errorText,
+            requestData: agentData
+          });
           
           throw new Error(`Agent creation failed: ${response.status} - ${errorText}`);
         }
@@ -173,16 +230,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       
     } catch (error: any) {
-      console.error('AuthProvider: Error creating agent for authenticated user:', error);
+      console.error('AuthProvider: Error creating/linking agent for authenticated user:', error);
       
       // Retry logic for transient errors
       if (retryCount < 3 && !error.message.includes('409')) {
-        console.log(`AuthProvider: Retrying agent creation... (${retryCount + 1}/3)`);
+        console.log(`AuthProvider: Retrying agent creation/linking... (${retryCount + 1}/3)`);
         setTimeout(() => createAgentForAuthUser(user, retryCount + 1), 1000);
       } else {
         // Even on final failure, trigger event so user can access dashboard
         window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { error: true, message: error.message || 'Agent creation failed after retries' } 
+          detail: { error: true, message: error.message || 'Agent creation/linking failed after retries' } 
         }));
       }
     } finally {

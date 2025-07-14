@@ -41,6 +41,7 @@ export interface UserData {
   authUserId?: string;
   paymentEmail?: string;
   paymentName?: string;
+  tempUserId?: string;
 }
 
 interface OnboardingState {
