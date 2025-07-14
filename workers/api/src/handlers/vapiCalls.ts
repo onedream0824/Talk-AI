@@ -76,6 +76,15 @@ export async function handleVapiCalls(request: Request, env: Env): Promise<Respo
       vapiUrl.searchParams.set('cursor', cursor);
     }
 
+    console.log('🔍 VAPI API Debug:', {
+      url: vapiUrl.toString(),
+      assistantId,
+      limit,
+      cursor,
+      vapiKeyExists: !!vapiKey,
+      vapiKeyLength: vapiKey?.length
+    });
+
     // Fetch calls from VAPI
     const vapiResponse = await fetch(vapiUrl.toString(), {
       method: 'GET',
@@ -84,6 +93,12 @@ export async function handleVapiCalls(request: Request, env: Env): Promise<Respo
         'Content-Type': 'application/json',
         'Accept': 'application/json'
       }
+    });
+
+    console.log('📡 VAPI Response:', {
+      status: vapiResponse.status,
+      statusText: vapiResponse.statusText,
+      headers: Object.fromEntries(vapiResponse.headers.entries())
     });
 
     if (!vapiResponse.ok) {
@@ -102,10 +117,21 @@ export async function handleVapiCalls(request: Request, env: Env): Promise<Respo
       });
     }
 
-    const vapiData: VapiListCallsResponse = await vapiResponse.json();
+    const vapiData: VapiCall[] | VapiListCallsResponse = await vapiResponse.json();
+
+    console.log('✅ VAPI Data received:', {
+      isArray: Array.isArray(vapiData),
+      callsCount: Array.isArray(vapiData) ? vapiData.length : (vapiData as VapiListCallsResponse).calls?.length || 0,
+      totalCount: Array.isArray(vapiData) ? vapiData.length : (vapiData as VapiListCallsResponse).totalCount,
+      hasNextPage: Array.isArray(vapiData) ? false : (vapiData as VapiListCallsResponse).hasNextPage,
+      firstCallId: Array.isArray(vapiData) ? vapiData[0]?.id : (vapiData as VapiListCallsResponse).calls?.[0]?.id
+    });
+
+    // Handle both array format (direct calls) and object format (with calls property)
+    const calls: VapiCall[] = Array.isArray(vapiData) ? vapiData : (vapiData as VapiListCallsResponse).calls || [];
 
     // Process and enhance call data
-    const processedCalls = (vapiData.calls || []).map(call => {
+    const processedCalls = calls.map(call => {
       // Calculate duration if not provided
       let duration = 0;
       if (call.startedAt && call.endedAt) {
@@ -150,9 +176,9 @@ export async function handleVapiCalls(request: Request, env: Env): Promise<Respo
     // Return processed data
     return new Response(JSON.stringify({
       calls: processedCalls,
-      totalCount: vapiData.totalCount || processedCalls.length,
-      nextCursor: vapiData.nextCursor,
-      hasNextPage: vapiData.hasNextPage || false
+      totalCount: Array.isArray(vapiData) ? processedCalls.length : (vapiData as VapiListCallsResponse).totalCount || processedCalls.length,
+      nextCursor: Array.isArray(vapiData) ? undefined : (vapiData as VapiListCallsResponse).nextCursor,
+      hasNextPage: Array.isArray(vapiData) ? false : (vapiData as VapiListCallsResponse).hasNextPage || false
     }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
