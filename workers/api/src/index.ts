@@ -18,6 +18,7 @@ import { handleDemoWebSocket } from './handlers/demoWebSocket';
 import { handleSnippet } from './handlers/snippet';
 import { handleVapiCalls } from './handlers/vapiCalls';
 import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
+import { updateVoiceAgent } from './handlers/updateVoiceAgent';
 
 // Export Durable Objects
 export { AgentConfig } from './durable-objects/AgentConfig';
@@ -218,6 +219,19 @@ export default {
 			return response;
 		}
 		
+		// NEW: Update voice agent settings endpoint
+		if (url.pathname === '/api/update-voice-agent' && request.method === 'PATCH') {
+			const { updateVoiceAgent } = await import('./handlers/updateVoiceAgent');
+			const response = await updateVoiceAgent(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
 		// Demo WebSocket proxy endpoint
 		if (url.pathname.startsWith('/api/demo/') && request.headers.get('Upgrade') === 'websocket') {
 			// WebSocket upgrades don't need CORS headers
@@ -248,7 +262,7 @@ export default {
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, POST /api/calls/poll, GET /api/usage/stats, WS /api/demo/:nonce, GET /health'
+			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, POST /api/calls/poll, GET /api/usage/stats, PATCH /api/update-voice-agent, WS /api/demo/:nonce, GET /health'
 		}), {
 			status: 404,
 			headers: {

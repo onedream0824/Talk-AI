@@ -34,6 +34,7 @@ interface AgentSettings {
   domain: string;
   voicePreference: string;
   firstMessage: string;
+  voiceTone?: 'professional' | 'friendly' | 'casual';
   customization: {
     color: string;
     position: string;
@@ -185,6 +186,7 @@ export default function Dashboard() {
           domain: primaryAgent.domain || '',
           voicePreference: primaryAgent.voice_preference || 'sarah',
           firstMessage: primaryAgent.first_message || 'Hi! How can I help you today?',
+          voiceTone: primaryAgent.voice_tone || 'professional',
           customization: {
             color: primaryAgent.customization?.color || '#cf57ff',
             position: primaryAgent.customization?.position || 'bottom-right',
@@ -222,25 +224,57 @@ export default function Dashboard() {
 
     setIsSaving(true);
     try {
-      const { error } = await supabase
+      // Get the session token
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      if (!session?.access_token) {
+        throw new Error('No authentication token available');
+      }
+
+      // Call the new PATCH API endpoint
+      const response = await fetch('/api/update-voice-agent', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({
+          agentId: settings.agentId,
+          assistantId: settings.assistantId,
+          firstMessage: settings.firstMessage,
+          voiceTone: settings.voiceTone,
+          voicePreference: settings.voicePreference,
+          domain: settings.domain
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to update voice agent');
+      }
+
+      const result = await response.json();
+      console.log('Voice agent updated successfully:', result);
+
+      // Also update the local database for UI-only fields
+      const { error: dbError } = await supabase
         .from('voice_agents')
         .update({
-          domain: settings.domain,
-          voice_preference: settings.voicePreference,
-          first_message: settings.firstMessage,
           customization: settings.customization,
           updated_at: new Date().toISOString()
         })
         .eq('user_id', user.id)
-        .eq('agent_id', settings.agentId); // Ensure we're updating the correct agent
+        .eq('agent_id', settings.agentId);
 
-      if (error) throw error;
+      if (dbError) {
+        console.warn('Failed to update customization settings:', dbError);
+      }
 
       setSaveMessage('✅ Settings saved successfully!');
       setTimeout(() => setSaveMessage(''), 3000);
     } catch (error) {
       console.error('Error saving settings:', error);
-      setSaveMessage('❌ Failed to save settings');
+      setSaveMessage(`❌ Failed to save settings: ${error instanceof Error ? error.message : 'Unknown error'}`);
       setTimeout(() => setSaveMessage(''), 3000);
     } finally {
       setIsSaving(false);
@@ -865,8 +899,12 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Voice Tone
             </label>
-            <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option value="professional" selected>Professional</option>
+            <select 
+              value={settings.voiceTone || 'professional'}
+              onChange={(e) => updateSetting('voiceTone', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="professional">Professional</option>
               <option value="friendly">Friendly</option>
               <option value="casual">Casual</option>
             </select>
