@@ -319,10 +319,10 @@ export default function Dashboard() {
     
     return `<vapi-widget 
   mode="voice" 
-  theme="${settings.customization?.theme || 'modern'}" 
-  base-color="${settings.customization?.color || '#ffffff'}" 
-  accent-color="${settings.customization?.color || '#ffffff'}" 
-  button-base-color="${settings.customization?.color || '#ffffff'}" 
+  theme="${settings.customization?.theme || 'light'}" 
+  base-color="#ffffff" 
+  accent-color="#7e04ad" 
+  button-base-color="#000000" 
   button-accent-color="#ffffff" 
   radius="large" 
   size="compact" 

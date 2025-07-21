@@ -55,22 +55,21 @@ ${userData.widgetCode}
 <vapi-widget 
   public-key="${import.meta.env.VITE_VAPI_PUBLIC_KEY || 'your-vapi-public-key'}" 
   assistant-id="${userData.assistantId}" 
-  mode="chat"
+  mode="voice"
   theme="light"
   size="compact"
   radius="large"
   base-color="#ffffff"
-  accent-color="#667eea"
-  button-base-color="#667eea"
+  accent-color="#7e04ad"
+  button-base-color="#000000"
   button-accent-color="#ffffff"
   position="bottom-right"
-  main-label="Chat with ${userData.domain}"
-  start-button-text="Start Chat"
-  end-button-text="End Chat"
-  empty-chat-message="Hi! How can I help you today?"
-  show-transcript="true"
+  main-label="Talk with ${userData.domain}"
+  start-button-text="Start"
+  end-button-text="End Call"
   require-consent="true"
-  local-storage-key="${userData.domain}_widget_consent">
+  local-storage-key="${userData.domain}_widget_consent"
+  show-transcript="true">
 </vapi-widget>
 
 <!-- That's it! Your voice assistant will appear in the bottom-right corner. -->`;
