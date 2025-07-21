@@ -45,6 +45,8 @@ interface AgentSettings {
   scraped_content?: string;
   customer_name?: string;
   customer_email?: string;
+  speechRate?: string;
+  language?: string;
 }
 
 type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'settings';
@@ -192,11 +194,16 @@ export default function Dashboard() {
           voicePreference: agent.voice_preference,
           firstMessage: agent.first_message,
           voiceTone: agent.voice_tone,
+          speechRate: agent.speech_rate,
+          language: agent.language,
           plan: agent.plan || 'basic',
           widgetCode: agent.widget_code,
           scraped_content: agent.scraped_content,
           customer_name: agent.customer_name,
-          customer_email: agent.customer_email
+          customer_email: agent.customer_email,
+          customization: agent.customization ? 
+            (typeof agent.customization === 'string' ? JSON.parse(agent.customization) : agent.customization) : 
+            { color: '#667eea', position: 'bottom-right', theme: 'modern' }
         });
         
         console.log('✅ Dashboard: Agent settings loaded successfully');
@@ -251,7 +258,9 @@ export default function Dashboard() {
           firstMessage: settings.firstMessage,
           voiceTone: settings.voiceTone,
           voicePreference: settings.voicePreference,
-          domain: settings.domain
+          domain: settings.domain,
+          speechRate: settings.speechRate,
+          language: settings.language
         })
       });
 
@@ -333,7 +342,7 @@ export default function Dashboard() {
   require-consent="true" 
   local-storage-key="talkai_widget_consent" 
   show-transcript="true" 
-  public-key="17d89902-07c5-4a12-bb43-3ab0e95c525f" 
+  public-key="${import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f'}" 
   assistant-id="${settings.assistantId}">
 </vapi-widget>
 <script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
@@ -387,7 +396,7 @@ export default function Dashboard() {
       case 'conversations':
         return <ConversationsSection settings={settings} />;
       case 'settings':
-        return <SettingsSection signOut={signOut} copyWidgetCode={copyWidgetCode} getWidgetCode={getWidgetCode} />;
+        return <SettingsSection signOut={signOut} />;
       default:
         return <OverviewSection settings={settings} />;
     }
@@ -827,6 +836,69 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
   saveSettings: () => void;
   isSaving: boolean;
 }) {
+  const [speechRate, setSpeechRate] = useState(settings.speechRate || 'normal');
+  const [language, setLanguage] = useState(settings.language || 'en-US');
+  const [widgetPreview, setWidgetPreview] = useState('');
+
+  // Initialize state from settings when they change
+  useEffect(() => {
+    setSpeechRate(settings.speechRate || 'normal');
+    setLanguage(settings.language || 'en-US');
+  }, [settings]);
+
+  // Generate widget code for preview
+  const generateWidgetCode = () => {
+    const companyName = settings.domain ? 
+      settings.domain.replace(/^www\./, '').replace(/\.(com|org|net|io|co|ai)$/, '') : 
+      'AI Assistant';
+    
+    return `<vapi-widget 
+  mode="voice" 
+  theme="${settings.customization?.theme || 'light'}" 
+  base-color="#ffffff" 
+  accent-color="#7e04ad" 
+  button-base-color="#000000" 
+  button-accent-color="#ffffff" 
+  radius="large" 
+  size="compact" 
+  position="${settings.customization?.position || 'bottom-right'}" 
+  main-label="Talk with ${companyName}" 
+  start-button-text="Start" 
+  end-button-text="End Call" 
+  require-consent="true" 
+  local-storage-key="talkai_widget_consent" 
+  show-transcript="true" 
+  public-key="${import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f'}" 
+  assistant-id="${settings.assistantId}">
+</vapi-widget>
+<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
+  };
+
+  // Update widget preview when customization changes
+  useEffect(() => {
+    setWidgetPreview(generateWidgetCode());
+  }, [settings.customization, settings.domain, settings.assistantId]);
+
+  const copyWidgetCode = async () => {
+    try {
+      await navigator.clipboard.writeText(widgetPreview);
+      // You could add a toast notification here
+      console.log('Widget code copied to clipboard!');
+    } catch (error) {
+      console.error('Failed to copy:', error);
+    }
+  };
+
+  // Enhanced save function that includes new voice settings
+  const handleSave = async () => {
+    // Update the settings with current state before saving
+    updateSetting('speechRate', speechRate);
+    updateSetting('language', language);
+    
+    // Call the original save function
+    await saveSettings();
+  };
+
   return (
     <div className="space-y-6">
       {/* Basic Configuration */}
@@ -848,6 +920,9 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
               placeholder="your-domain.com"
             />
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              The domain where your voice assistant will be active
+            </p>
           </div>
           
           <div>
@@ -859,10 +934,13 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
               onChange={(e) => updateSetting('voicePreference', e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
             >
-              <option value="sarah">Sarah (Female, Professional)</option>
-              <option value="james">James (Male, Friendly)</option>
+              <option value="female">Sarah (Female, Professional)</option>
+              <option value="male">James (Male, Friendly)</option>
               <option value="emma">Emma (Female, Warm)</option>
             </select>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Choose the voice personality for your assistant
+            </p>
           </div>
         </div>
         
@@ -881,6 +959,34 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
             This is the first message your visitors will hear when they start a voice chat.
           </p>
         </div>
+
+        {/* Assistant ID Display */}
+        <div className="mt-4">
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Assistant ID
+          </label>
+          <div className="flex items-center space-x-2">
+            <input
+              type="text"
+              value={settings.assistantId || 'Not available'}
+              disabled
+              className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-600 text-gray-500 dark:text-gray-400 font-mono text-sm"
+            />
+            <button
+              onClick={() => {
+                if (settings.assistantId) {
+                  navigator.clipboard.writeText(settings.assistantId);
+                }
+              }}
+              className="px-3 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
+            >
+              Copy
+            </button>
+          </div>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            Your unique VAPI assistant identifier (read-only)
+          </p>
+        </div>
       </div>
 
       {/* Voice Settings */}
@@ -895,11 +1001,18 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Speech Rate
             </label>
-            <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option value="slow">Slow</option>
-              <option value="normal" selected>Normal</option>
-              <option value="fast">Fast</option>
+            <select 
+              value={speechRate}
+              onChange={(e) => setSpeechRate(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="slow">Slow (0.8x)</option>
+              <option value="normal">Normal (1.0x)</option>
+              <option value="fast">Fast (1.2x)</option>
             </select>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Controls how fast the voice speaks
+            </p>
           </div>
           
           <div>
@@ -915,18 +1028,29 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
               <option value="friendly">Friendly</option>
               <option value="casual">Casual</option>
             </select>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Personality and tone of voice interactions
+            </p>
           </div>
           
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Language
             </label>
-            <select className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option value="en-US" selected>English (US)</option>
-              <option value="en-GB">English (UK)</option>
-              <option value="es-ES">Spanish</option>
-              <option value="fr-FR">French</option>
+            <select 
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="en-US">English (US)</option>
+              <option value="en-GB" disabled className="text-gray-400">English (UK) - Coming Soon</option>
+              <option value="es-ES" disabled className="text-gray-400">Spanish - Coming Soon</option>
+              <option value="fr-FR" disabled className="text-gray-400">French - Coming Soon</option>
+              <option value="de-DE" disabled className="text-gray-400">German - Coming Soon</option>
             </select>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              More languages coming soon
+            </p>
           </div>
         </div>
       </div>
@@ -938,48 +1062,117 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Customization</h3>
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Color Theme
-            </label>
-            <input
-              type="color"
-              value={settings.customization?.color || '#ffffff'}
-              onChange={(e) => updateSetting('customization.color', e.target.value)}
-              className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer"
-            />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Customization Controls */}
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Position
+              </label>
+              <select
+                value={settings.customization?.position || 'bottom-right'}
+                onChange={(e) => updateSetting('customization.position', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              >
+                <option value="bottom-right">Bottom Right</option>
+                <option value="bottom-left">Bottom Left</option>
+                <option value="top-right">Top Right</option>
+                <option value="top-left">Top Left</option>
+              </select>
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Theme
+              </label>
+              <select
+                value={settings.customization?.theme || 'light'}
+                onChange={(e) => updateSetting('customization.theme', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              >
+                <option value="light">Light</option>
+                <option value="dark">Dark</option>
+                <option value="minimal">Minimal</option>
+              </select>
+            </div>
+
+            {/* Widget Preview Simulation */}
+            <div className="mt-6">
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Widget Preview
+              </label>
+              <div className="relative bg-gradient-to-br from-blue-50 to-purple-50 dark:from-gray-700 dark:to-gray-800 rounded-lg p-4 h-32 overflow-hidden">
+                <div className="absolute inset-0 bg-gray-100/50 dark:bg-gray-900/50 rounded-lg"></div>
+                <div 
+                  className={`absolute w-12 h-12 bg-purple-600 hover:bg-purple-700 rounded-full flex items-center justify-center cursor-pointer transition-all duration-200 hover:scale-110 shadow-lg ${
+                    settings.customization?.position === 'bottom-left' ? 'bottom-4 left-4' :
+                    settings.customization?.position === 'top-right' ? 'top-4 right-4' :
+                    settings.customization?.position === 'top-left' ? 'top-4 left-4' :
+                    'bottom-4 right-4'
+                  }`}
+                >
+                  <Volume2 className="w-5 h-5 text-white" />
+                </div>
+                <div className="absolute bottom-2 left-2 text-xs text-gray-500 dark:text-gray-400">
+                  Widget Position: {settings.customization?.position || 'bottom-right'}
+                </div>
+              </div>
+            </div>
           </div>
-          
+
+          {/* Widget Code Display */}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Position
+              Widget Code
             </label>
-            <select
-              value={settings.customization?.position || 'bottom-right'}
-              onChange={(e) => updateSetting('customization.position', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            >
-              <option value="bottom-right">Bottom Right</option>
-              <option value="bottom-left">Bottom Left</option>
-              <option value="top-right">Top Right</option>
-              <option value="top-left">Top Left</option>
-            </select>
+            <div className="bg-gray-900 rounded-lg p-4 h-64 overflow-y-auto">
+              <code className="text-green-400 text-xs font-mono whitespace-pre-wrap break-all">
+                {widgetPreview}
+              </code>
+            </div>
+            <div className="flex space-x-2 mt-3">
+              <button
+                onClick={copyWidgetCode}
+                className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+              >
+                📋 Copy Code
+              </button>
+              <button
+                onClick={() => {
+                  const blob = new Blob([widgetPreview], { type: 'text/html' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = 'talkai-widget.html';
+                  a.click();
+                  URL.revokeObjectURL(url);
+                }}
+                className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+              >
+                ⬇ Download
+              </button>
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+              Add this code to your website to display the voice chat widget. Code updates automatically when you change settings above.
+            </p>
           </div>
-          
+        </div>
+      </div>
+
+      {/* Widget Integration Instructions */}
+      <div className="bg-blue-50 dark:bg-blue-900/20 rounded-xl p-6 border border-blue-200 dark:border-blue-800">
+        <div className="flex items-start">
+          <Code className="w-5 h-5 text-blue-600 dark:text-blue-400 mr-3 mt-0.5" />
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Theme
-            </label>
-            <select
-              value={settings.customization?.theme || 'modern'}
-              onChange={(e) => updateSetting('customization.theme', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            >
-              <option value="modern">Modern</option>
-              <option value="minimal">Minimal</option>
-              <option value="classic">Classic</option>
-            </select>
+            <h4 className="font-medium text-blue-900 dark:text-blue-100 mb-2">Integration Instructions</h4>
+            <div className="text-sm text-blue-800 dark:text-blue-200 space-y-2">
+              <p><strong>1.</strong> Copy the widget code above</p>
+              <p><strong>2.</strong> Paste it before the closing <code>&lt;/body&gt;</code> tag in your website</p>
+              <p><strong>3.</strong> The voice assistant will appear on your site immediately</p>
+              <p className="text-xs mt-3 text-blue-600 dark:text-blue-400">
+                💡 Tip: Test the widget on a staging site first before deploying to production
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -987,11 +1180,18 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
       {/* Save Button */}
       <div className="flex justify-end">
         <button
-          onClick={saveSettings}
+          onClick={handleSave}
           disabled={isSaving}
-          className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3 px-6 rounded-lg transition-colors"
+          className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3 px-6 rounded-lg transition-colors flex items-center"
         >
-          {isSaving ? 'Saving...' : 'Save Changes'}
+          {isSaving ? (
+            <>
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+              Saving...
+            </>
+          ) : (
+            'Save Changes'
+          )}
         </button>
       </div>
     </div>
@@ -1519,38 +1719,11 @@ function ConversationsSection({ settings }: { settings: AgentSettings }) {
   );
 }
 
-function SettingsSection({ signOut, copyWidgetCode, getWidgetCode }: {
+function SettingsSection({ signOut }: {
   signOut: () => void;
-  copyWidgetCode: () => void;
-  getWidgetCode: () => string;
 }) {
   return (
     <div className="space-y-6">
-      {/* Widget Integration */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-6">
-          <Code className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Integration</h3>
-        </div>
-        
-        <div className="bg-gray-900 rounded-lg p-4 mb-4">
-          <code className="text-green-400 text-sm font-mono break-all">
-            {getWidgetCode()}
-          </code>
-        </div>
-        
-        <button
-          onClick={copyWidgetCode}
-          className="w-full bg-gray-600 hover:bg-gray-700 text-white font-medium py-3 px-4 rounded-lg transition-colors"
-        >
-          📋 Copy Widget Code
-        </button>
-        
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-2">
-          Add this code to your website to display the voice chat widget.
-        </p>
-      </div>
-
       {/* Security Settings */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center mb-6">

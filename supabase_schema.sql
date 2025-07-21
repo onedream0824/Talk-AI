@@ -21,7 +21,11 @@ CREATE TABLE voice_agents (
   monthly_visits INTEGER, -- Monthly website visits
   content_source TEXT, -- Source of content (scraping, file, manual)
   voice_preference TEXT NOT NULL,
+  voice_tone TEXT DEFAULT 'professional' CHECK (voice_tone IN ('professional', 'friendly', 'casual')),
+  speech_rate TEXT DEFAULT 'normal' CHECK (speech_rate IN ('slow', 'normal', 'fast')),
+  language TEXT DEFAULT 'en-US',
   first_message TEXT NOT NULL,
+  system_prompt TEXT,
   plan TEXT NOT NULL, -- Also support selected_plan for compatibility
   selected_plan TEXT, -- Alternative plan field name
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'error', 'disabled')),

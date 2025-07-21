@@ -9,6 +9,8 @@ interface UpdateVoiceAgentRequest {
   voicePreference?: string;
   domain?: string;
   systemPrompt?: string;
+  speechRate?: string;
+  language?: string;
 }
 
 interface VAPIAssistantUpdate {
@@ -26,6 +28,12 @@ interface VAPIAssistantUpdate {
   voice?: {
     provider: string;
     voiceId: string;
+    speed?: number; // For speech rate
+  };
+  transcriber?: {
+    provider: string;
+    model: string;
+    language: string;
   };
 }
 
@@ -38,7 +46,9 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
       voiceTone,
       voicePreference,
       domain,
-      systemPrompt
+      systemPrompt,
+      speechRate,
+      language
     }: UpdateVoiceAgentRequest = await request.json();
 
     // Validate required fields
@@ -100,10 +110,29 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     }
 
     // Update voice settings if provided
-    if (voicePreference) {
+    if (voicePreference || speechRate) {
       vapiUpdate.voice = {
         provider: '11labs',
-        voiceId: mapVoicePreference(voicePreference)
+        voiceId: voicePreference ? mapVoicePreference(voicePreference) : mapVoicePreference(agent.voice_preference)
+      };
+      
+      // Add speech rate if provided
+      if (speechRate) {
+        const speedMap: { [key: string]: number } = {
+          'slow': 0.8,
+          'normal': 1.0,
+          'fast': 1.2
+        };
+        vapiUpdate.voice.speed = speedMap[speechRate] || 1.0;
+      }
+    }
+
+    // Update language/transcriber settings if provided
+    if (language) {
+      vapiUpdate.transcriber = {
+        provider: 'deepgram',
+        model: 'nova-2',
+        language: language
       };
     }
 
@@ -183,6 +212,14 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
 
     if (systemPrompt || voiceTone) {
       dbUpdate.system_prompt = vapiUpdate.model?.messages[0]?.content || agent.system_prompt;
+    }
+
+    if (speechRate) {
+      dbUpdate.speech_rate = speechRate;
+    }
+
+    if (language) {
+      dbUpdate.language = language;
     }
 
     const { error: updateError } = await supabase
