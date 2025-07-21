@@ -111,7 +111,7 @@ export async function handleStripeCheckout(request: Request, env: Env): Promise<
             tier: pricePayload.tier,
             stripeProductId: pricePayload.stripeProductId,
             stripePriceId: selectedPrice.id,
-          },
+            userId: body.metadata?.userId,          },
         });
       } else {
         // Fallback to legacy method (creating price on-the-fly)
@@ -141,7 +141,7 @@ export async function handleStripeCheckout(request: Request, env: Env): Promise<
             siteId: pricePayload.siteId,
             domain: pricePayload.domain,
             tier: pricePayload.tier,
-          },
+            userId: body.metadata?.userId,          },
         });
       }
     } catch (error) {

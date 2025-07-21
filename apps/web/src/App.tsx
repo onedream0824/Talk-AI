@@ -1,560 +1,272 @@
-import { useEffect, useState } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { useOnboardingStore, STEPS, STEP_ROUTES, type OnboardingStep } from './store/onboardingStore';
-import ProgressBar from './components/ProgressBar';
+import React, { useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './components/AuthProvider';
 import { AuthGate } from './components/AuthGate';
 import Dashboard from './components/Dashboard';
-
-// Step components
 import LandingStep from './components/steps/LandingStep';
 import LookupStep from './components/steps/LookupStep';
 import VoiceDemoStep from './components/steps/VoiceDemoStep';
 import PricingStep from './components/steps/PricingStep';
 import PayStep from './components/steps/PayStep';
 import SnippetStep from './components/steps/SnippetStep';
+import { useOnboardingStore } from './store/onboardingStore';
 
-import './App.css';
-
-// Agent creation function
-async function createAgentAfterPayment(userData: any) {
-  try {
-    console.log('🚀 Creating agent after payment with data:', userData);
-    
-    // First, scrape the domain for content
-    console.log('🔍 Scraping domain:', userData.domain);
-    const scrapeResponse = await fetch(`/api/scrape?domain=${encodeURIComponent(userData.domain)}`, {
-      method: 'GET',
-      headers: {
-        'Accept': 'application/json',
-      }
-    });
-    
-    const scrapeData = await scrapeResponse.json();
-    const scrapedContent = scrapeData.content || '';
-    console.log('📄 Scraped content length:', scrapedContent.length);
-    
-    // Create the voice agent
-    const agentResponse = await fetch('/api/create-voice-agent', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        domain: userData.domain,
-        voicePreference: userData.voicePreference || 'sarah',
-        scrapedContent: scrapedContent,
-        plan: userData.selectedPlan || 'starter',
-        userEmail: userData.customerEmail || `user@${userData.domain}`,
-        userName: userData.customerName || 'User'
-      })
-    });
-    
-    if (agentResponse.ok) {
-      const agentData = await agentResponse.json();
-      console.log('✅ Agent created successfully:', agentData);
-      
-      // Update the store with agent information
-      useOnboardingStore.getState().updateUserData({
-        agentId: agentData.agentId,
-        assistantId: agentData.assistantId,
-        widgetCode: agentData.widgetCode,
-        firstMessage: agentData.firstMessage,
-        tempUserId: agentData.tempUserId
-      });
-      
-      console.log('✅ Store updated with agent data');
-      
-      // Trigger a custom event to notify AuthProvider that agent data is ready
-      window.dispatchEvent(new CustomEvent('agentDataReady', { 
-        detail: { 
-          agentId: agentData.agentId, 
-          assistantId: agentData.assistantId 
-        } 
-      }));
-    } else {
-      const errorText = await agentResponse.text();
-      console.error('❌ Failed to create agent:', {
-        status: agentResponse.status,
-        statusText: agentResponse.statusText,
-        error: errorText
-      });
-      
-      // Still trigger the event even if agent creation failed partially
-      // This allows the user to proceed to dashboard and potentially retry
-      console.log('⚠️ Triggering agentDataReady event despite creation error for user recovery');
-      window.dispatchEvent(new CustomEvent('agentDataReady', { 
-        detail: { 
-          error: true,
-          agentId: null, 
-          assistantId: null 
-        } 
-      }));
-    }
-  } catch (error) {
-    console.error('❌ Error creating agent after payment:', {
-      error: error instanceof Error ? error.message : error,
-      stack: error instanceof Error ? error.stack : undefined,
-      userData
-    });
-    
-    // Trigger the event even on error so user can proceed to dashboard
-    console.log('⚠️ Triggering agentDataReady event despite error for user recovery');
-    window.dispatchEvent(new CustomEvent('agentDataReady', { 
-      detail: { 
-        error: true,
-        message: error instanceof Error ? error.message : 'Unknown error',
-        agentId: null, 
-        assistantId: null 
-      } 
-    }));
-  }
-}
-
-// Route sync component to keep store in sync with URL
-function RouteSync() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { setStep, currentStep } = useOnboardingStore();
-
-  useEffect(() => {
-    // Skip route sync for dashboard - it's not part of onboarding flow
-    if (location.pathname === '/dashboard') {
-      return;
-    }
-
-    // Find step based on current pathname
-    const stepEntry = Object.entries(STEP_ROUTES).find(([, route]) => route === location.pathname);
-    
-    if (stepEntry) {
-      const [step] = stepEntry as [OnboardingStep, string];
-      if (step !== currentStep) {
-        setStep(step);
-      }
-    } else {
-      // If no matching route and not dashboard, redirect to landing
-      navigate('/', { replace: true });
-    }
-  }, [location.pathname, setStep, currentStep, navigate]);
-
-  return null;
-}
-
-// Main app content component
-// Shared animation variants
-const pageVariants = {
-  initial: { opacity: 0, x: 20 },
-  in: { opacity: 1, x: 0 },
-  out: { opacity: 0, x: -20 }
-};
-
-const pageTransition = {
-  duration: 0.3
-};
-
-function AppContent() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const { currentStep, getProgress, canGoPrevious, previousStep } = useOnboardingStore();
-
-  const handleBackClick = () => {
-    if (canGoPrevious()) {
-      const currentIndex = useOnboardingStore.getState().stepIndex;
-      const previousIndex = Math.max(currentIndex - 1, 0);
-      const previousStepName = STEPS[previousIndex];
-      const previousRoute = STEP_ROUTES[previousStepName];
-      
-      previousStep(); // Update store state
-      navigate(previousRoute); // Navigate to previous route
-    }
-  };
-
+function App() {
   return (
-    <div className="app">
-      <RouteSync />
-      
-      {/* Header with progress - hide for snippet step and dashboard */}
-      {currentStep !== 'landing' && currentStep !== 'snippet' && location.pathname !== '/dashboard' && (
-        <header className="app-header">
-          <div className="header-content">
-            <div className="brand">
-              <h1 className="brand-title">TALK AI</h1>
-            </div>
+    <AuthProvider>
+      <Router>
+        <div className="App">
+          <Routes>
+            {/* Public routes */}
+            <Route path="/" element={<LandingStep />} />
             
-            <div className="progress-section">
-              <div className="step-info">
-                <span className="step-counter">
-                  Step {useOnboardingStore.getState().stepIndex + 1} of 6
-                </span>
-                <span className="progress-percentage">
-                  {Math.round(getProgress())}%
-                </span>
-              </div>
-              <ProgressBar progress={getProgress()} />
-            </div>
-          </div>
-        </header>
-      )}
-
-      {/* Main content area */}
-      <main className={`app-main ${currentStep === 'snippet' ? 'snippet-page' : ''}`}>
-        <AnimatePresence mode="wait">
-          <Routes key={location.pathname}>
-            {/* Dashboard route - full page layout without containers */}
-            <Route
-              path="/dashboard"
+            {/* Protected onboarding routes */}
+            <Route 
+              path="/lookup" 
               element={
-                (() => {
-                  // Process URL parameters on dashboard route (for Google Auth redirects)
-                  const urlParams = new URLSearchParams(window.location.search);
-                  const agentId = urlParams.get('agentId');
-                  const domain = urlParams.get('domain');
-                  const selectedPlan = urlParams.get('selectedPlan');
-                  const voicePreference = urlParams.get('voicePreference');
-                  const paymentStatus = urlParams.get('paymentStatus');
-                  
-                  // If we have URL parameters, update the onboarding store and potentially create the agent
-                  if (agentId && paymentStatus === 'completed') {
-                    console.log('🔄 Dashboard: Processing URL parameters...');
-                    console.log('  agentId:', agentId);
-                    console.log('  domain:', domain);
-                    console.log('  selectedPlan:', selectedPlan);
-                    console.log('  voicePreference:', voicePreference);
-                    
-                    // Check if we already have this data in the store
-                    const currentData = useOnboardingStore.getState().userData;
-                    
-                    // Update onboarding store with URL data
-                    useOnboardingStore.getState().updateUserData({
-                      agentId,
-                      domain: domain || '',
-                      selectedPlan: selectedPlan || 'starter',
-                      voicePreference: voicePreference || 'sarah',
-                      paymentStatus: 'completed'
-                    });
-                    
-                    // If we don't have an assistantId, we need to create the agent
-                    if (!currentData.assistantId && domain) {
-                      console.log('🤖 Dashboard: Missing assistantId, creating agent...');
-                      createAgentAfterPayment({
-                        agentId,
-                        domain,
-                        selectedPlan: selectedPlan || 'starter',
-                        voicePreference: voicePreference || 'sarah',
-                        paymentStatus: 'completed'
-                      });
-                    }
-                    
-                    console.log('✅ Dashboard: Updated onboarding store with URL data');
-                  }
-                  
-                  return (
-                    <AuthGate redirectTo="/">
-                      <Dashboard />
-                    </AuthGate>
-                  );
-                })()
-              }
+                <AuthGate redirectTo="/">
+                  <LookupStep />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/voice" 
+              element={
+                <AuthGate redirectTo="/">
+                  <VoiceDemoStep />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/pricing" 
+              element={
+                <AuthGate redirectTo="/">
+                  <PricingStep />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/pay" 
+              element={
+                <AuthGate redirectTo="/">
+                  <PayStep />
+                </AuthGate>
+              } 
             />
             
-            {/* All other routes use the standard container layout */}
-            <Route
-              path="/"
+            {/* Protected results routes */}
+            <Route 
+              path="/snippet" 
               element={
-                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
-                  <motion.div
-                    initial="initial"
-                    animate="in"
-                    exit="out"
-                    variants={pageVariants}
-                    transition={pageTransition}
-                    className="step-container"
-                  >
-                    <LandingStep />
-                  </motion.div>
-                </div>
-              }
+                <AuthGate redirectTo="/">
+                  <SnippetRouteHandler />
+                </AuthGate>
+              } 
             />
-            <Route
-              path="/lookup"
+            
+            {/* Dashboard route */}
+            <Route 
+              path="/dashboard" 
               element={
-                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
-                  <motion.div
-                    initial="initial"
-                    animate="in"
-                    exit="out"
-                    variants={pageVariants}
-                    transition={pageTransition}
-                    className="step-container"
-                  >
-                    <LookupStep />
-                  </motion.div>
-                </div>
-              }
+                <AuthGate redirectTo="/">
+                  <Dashboard />
+                </AuthGate>
+              } 
             />
-            <Route
-              path="/voice-demo"
-              element={
-                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
-                  <motion.div
-                    initial="initial"
-                    animate="in"
-                    exit="out"
-                    variants={pageVariants}
-                    transition={pageTransition}
-                    className="step-container"
-                  >
-                    <VoiceDemoStep />
-                  </motion.div>
-                </div>
-              }
-            />
-            <Route
-              path="/pricing"
-              element={
-                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
-                  <motion.div
-                    initial="initial"
-                    animate="in"
-                    exit="out"
-                    variants={pageVariants}
-                    transition={pageTransition}
-                    className="step-container"
-                  >
-                    <PricingStep />
-                  </motion.div>
-                </div>
-              }
-            />
-            <Route
-              path="/pay"
-              element={
-                <div className={`content-container ${currentStep === 'snippet' ? 'snippet-container' : ''}`}>
-                  <motion.div
-                    initial="initial"
-                    animate="in"
-                    exit="out"
-                    variants={pageVariants}
-                    transition={pageTransition}
-                    className="step-container"
-                  >
-                    <PayStep />
-                  </motion.div>
-                </div>
-              }
-            />
-            <Route
-              path="/snippet"
-              element={<SnippetRouteHandler />}
-            />
+            
+            {/* Catch all route */}
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </AnimatePresence>
-      </main>
-
-      {/* Navigation footer (except for landing, final step, and dashboard) */}
-      {currentStep !== 'landing' && currentStep !== 'snippet' && location.pathname !== '/dashboard' && (
-        <footer className="app-footer">
-          <div className="footer-content">
-            <button
-              onClick={handleBackClick}
-              disabled={!canGoPrevious()}
-              className="nav-button nav-button--secondary"
-              aria-label="Go to previous step"
-            >
-              ← Back
-            </button>
-            
-            <div className="step-indicators">
-              {Array.from({ length: 6 }, (_, i) => (
-                <div
-                  key={i}
-                  className={`step-indicator ${
-                    i <= useOnboardingStore.getState().stepIndex ? 'completed' : ''
-                  } ${i === useOnboardingStore.getState().stepIndex ? 'current' : ''}`}
-                  aria-label={`Step ${i + 1}${i <= useOnboardingStore.getState().stepIndex ? ' completed' : ''}`}
-                />
-              ))}
-            </div>
-            
-            <div className="nav-spacer" />
-          </div>
-        </footer>
-      )}
-
-      {/* Accessibility announcements */}
-    </div>
+        </div>
+      </Router>
+    </AuthProvider>
   );
 }
 
 // Snippet route handler component
 function SnippetRouteHandler() {
-  const userData = useOnboardingStore(state => state.userData);
-  const [hasProcessedPayment, setHasProcessedPayment] = useState(false);
-  const [shouldRedirect, setShouldRedirect] = useState(false);
+  const { userData, updateUserData, isUserAuthenticated } = useOnboardingStore();
+  const { user, session } = useAuth(); // Get user and session from AuthProvider
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   
-  const urlParams = new URLSearchParams(window.location.search);
-  const sessionId = urlParams.get('session_id');
+  const sessionId = searchParams.get('session_id');
+  const paymentStatus = searchParams.get('payment_status');
   
-  // Debug logging - only runs when actually on /snippet route
   console.log('🔍 Snippet page debug:');
   console.log('  Current URL:', window.location.href);
-  console.log('  URL search params:', window.location.search);
   console.log('  sessionId:', sessionId);
-  console.log('  paymentStatus:', userData.paymentStatus);
-  console.log('  agentId:', userData.agentId);
-  console.log('  domain:', userData.domain);
-  console.log('  selectedPlan:', userData.selectedPlan);
-  console.log('  voicePreference:', userData.voicePreference);
-  console.log('  hasProcessedPayment:', hasProcessedPayment);
-  
-  // Check if userData is empty
-  const userDataKeys = Object.keys(userData);
-  console.log('  User data keys:', userDataKeys);
-  console.log('  User data length:', userDataKeys.length);
-  
-  // Try to safely stringify user data
-  try {
-    console.log('  fullUserData:', JSON.stringify(userData, null, 2));
-  } catch (error) {
-    console.log('  fullUserData stringify error:', error);
-    console.log('  fullUserData (raw):', userData);
-  }
+  console.log('  paymentStatus:', paymentStatus);
+  console.log('  userData.paymentStatus:', userData.paymentStatus);
+  console.log('  userData.agentId:', userData.agentId);
+  console.log('  isUserAuthenticated:', isUserAuthenticated());
 
-  // Handle payment processing and agent creation - only once
   useEffect(() => {
-    // Skip if we've already processed this payment session
-    if (hasProcessedPayment) {
-      console.log('⏭️ Payment already processed, skipping...');
-      return;
-    }
-
-    // Skip if no session ID (not coming from payment)
-    if (!sessionId) {
-      console.log('❌ No session ID found');
-      return;
-    }
-
-    // Skip if payment already marked as completed (avoid double processing)
-    if (userData.paymentStatus === 'completed' && userData.stripeSessionId === sessionId) {
-      console.log('✅ Payment already completed for this session');
-      setHasProcessedPayment(true);
-      return;
-    }
-
-    console.log('💳 Processing Stripe success, updating payment status...');
-    
-    // Mark that we're processing to prevent duplicates
-    setHasProcessedPayment(true);
-    
-    // Update payment status to completed
-    useOnboardingStore.getState().updateUserData({ 
-      paymentStatus: 'completed',
-      stripeSessionId: sessionId 
+    console.log('🔄 Snippet useEffect triggered:', {
+      sessionId,
+      'userData.paymentStatus': userData.paymentStatus,
+      'userData.agentId': userData.agentId,
+      'userData.domain': userData.domain,
+      'isUserAuthenticated()': isUserAuthenticated()
     });
+
+    // If coming from Stripe with session_id, mark payment as completed
+    // Check for both null/undefined and 'pending' status
+    if (sessionId && (!userData.paymentStatus || userData.paymentStatus === 'pending')) {
+      console.log('📦 Updating payment status from Stripe redirect');
+      updateUserData({
+        paymentStatus: 'completed',
+        stripeSessionId: sessionId
+      });
+      return; // Let the next effect cycle handle agent creation
+    }
     
-    // Check if we have the essential data needed for agent creation
-    if (userData.domain && userData.selectedPlan && userData.voicePreference) {
-      console.log('🤖 Starting agent creation with existing data...');
-      createAgentAfterPayment(userData);
-    } else {
-      console.log('⚠️ Missing essential data for agent creation:');
-      console.log('  domain:', userData.domain);
-      console.log('  selectedPlan:', userData.selectedPlan);
-      console.log('  voicePreference:', userData.voicePreference);
+    // If payment is completed but no agent yet, trigger agent creation
+    if (userData.paymentStatus === 'completed' && !userData.agentId && userData.domain && isUserAuthenticated()) {
+      console.log('🤖 Payment completed, creating agent...');
+      createAgentAfterPayment();
+    }
+  }, [sessionId, userData.paymentStatus, userData.agentId, userData.domain, updateUserData, isUserAuthenticated]);
+
+  const createAgentAfterPayment = async () => {
+    try {
+      console.log('🚀 Creating agent after payment completion');
       
-      // Check if we can recover data from URL parameters (from previous flow)
-      const urlDomain = urlParams.get('domain');
-      const urlPlan = urlParams.get('plan');
-      const urlVoice = urlParams.get('voice');
-      
-      if (urlDomain || urlPlan || urlVoice) {
-        console.log('🔄 Recovering data from URL parameters...');
-        const recoveredData = {
-          domain: urlDomain || userData.domain || 'demo-site.com',
-          selectedPlan: urlPlan || userData.selectedPlan || 'starter',
-          voicePreference: urlVoice || userData.voicePreference || 'sarah',
-          paymentStatus: 'completed' as const,
-          stripeSessionId: sessionId,
-          // Keep any existing data
-          ...userData
-        };
-        
-        console.log('🔄 Using recovered data:', recoveredData);
-        useOnboardingStore.getState().updateUserData(recoveredData);
-        createAgentAfterPayment(recoveredData);
-      } else {
-        // If no URL recovery possible, use sensible defaults
-        console.log('🔄 Using default values for agent creation...');
-        const defaultData = {
-          domain: 'demo-site.com',
-          selectedPlan: 'starter',
-          voicePreference: 'sarah',
-          paymentStatus: 'completed' as const,
-          stripeSessionId: sessionId,
-          // Keep any existing data
-          ...userData
-        };
-        
-        useOnboardingStore.getState().updateUserData(defaultData);
-        createAgentAfterPayment(defaultData);
+      if (!isUserAuthenticated()) {
+        console.error('User not authenticated for agent creation');
+        return;
       }
-    }
-  }, [sessionId, hasProcessedPayment]); // Only depend on sessionId and processing flag
 
-  // Listen for successful agent creation to redirect to dashboard
+      console.log('✅ User authentication verified');
+
+      // First, scrape the domain for content if needed
+      let scrapedContent = userData.scrapedContent;
+      if (!scrapedContent && userData.domain) {
+        console.log('🔍 Scraping domain:', userData.domain);
+        try {
+          const scrapeResponse = await fetch(`/api/scrape?url=${encodeURIComponent(`https://${userData.domain}`)}`, {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' }
+          });
+          
+          if (scrapeResponse.ok) {
+            const scrapeData = await scrapeResponse.json();
+            scrapedContent = scrapeData.content || '';
+            console.log('📄 Scraped content length:', scrapedContent.length);
+            
+            // Update store with scraped content
+            updateUserData({ scrapedContent });
+          } else {
+            console.warn('Scraping failed with status:', scrapeResponse.status);
+          }
+        } catch (scrapeError) {
+          console.warn('Scraping failed, continuing without content:', scrapeError);
+        }
+      } else {
+        console.log('📄 Using existing scraped content, length:', scrapedContent?.length || 0);
+      }
+
+      console.log('🔑 Using auth session from AuthProvider...');
+
+      // Use session from AuthProvider instead of calling getSession
+      if (!session?.access_token) {
+        console.error('❌ No valid session token for agent creation');
+        return;
+      }
+
+      console.log('✅ Session retrieved successfully');
+
+      // Get the authenticated user's email
+      const authenticatedUserEmail = session.user?.email;
+      if (!authenticatedUserEmail) {
+        console.error('❌ No authenticated user email available');
+        return;
+      }
+
+      console.log('✅ User email verified:', authenticatedUserEmail);
+
+      // Create the voice agent
+      console.log('📡 Making API call to create voice agent...');
+      
+      const requestPayload = {
+        domain: userData.domain,
+        voicePreference: userData.voicePreference || 'sarah',
+        scrapedContent: scrapedContent,
+        plan: userData.selectedPlan || 'starter',
+        userEmail: authenticatedUserEmail, // Always use authenticated user's email
+        userName: userData.customerName || session.user?.user_metadata?.full_name || authenticatedUserEmail.split('@')[0] || 'User'
+      };
+      
+      console.log('📡 Request payload:', requestPayload);
+      console.log('📡 Auth token present:', !!session.access_token);
+      console.log('📡 Auth token length:', session.access_token?.length);
+      
+      const agentResponse = await fetch('/api/create-voice-agent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify(requestPayload)
+      });
+      
+      console.log('📡 Agent API response status:', agentResponse.status);
+      console.log('📡 Agent API response headers:', Object.fromEntries(agentResponse.headers.entries()));
+      
+      if (agentResponse.ok) {
+        const agentData = await agentResponse.json();
+        console.log('✅ Agent created successfully:', agentData);
+        
+        // Update the store with agent information
+        updateUserData({
+          agentId: agentData.agentId,
+          assistantId: agentData.assistantId,
+          widgetCode: agentData.widgetCode,
+          firstMessage: agentData.firstMessage
+        });
+        
+        console.log('✅ Store updated with agent data');
+      } else {
+        const errorText = await agentResponse.text();
+        console.error('❌ Failed to create agent:', {
+          status: agentResponse.status,
+          statusText: agentResponse.statusText,
+          error: errorText,
+          headers: Object.fromEntries(agentResponse.headers.entries())
+        });
+      }
+    } catch (error) {
+      console.error('❌ Agent creation error:', error);
+    }
+  };
+
+  // Show snippet step
+  return <SnippetStep />;
+}
+
+function AppContent() {
+  const { currentStep, setStep } = useOnboardingStore();
+
+  // Update onboarding step based on route
   useEffect(() => {
-    function handleAgentSyncComplete() {
-      console.log('🎉 Agent sync completed, redirecting to dashboard...');
-      setShouldRedirect(true);
+    const path = window.location.pathname;
+    
+    const routeToStep: Record<string, any> = {
+      '/': 'landing',
+      '/lookup': 'lookup',
+      '/voice': 'voice',
+      '/pricing': 'pricing',
+      '/pay': 'pay',
+      '/snippet': 'snippet'
+    };
+
+    const step = routeToStep[path];
+    if (step && step !== currentStep) {
+      setStep(step);
     }
+  }, [currentStep, setStep]);
 
-    window.addEventListener('agentSyncComplete', handleAgentSyncComplete);
-    return () => window.removeEventListener('agentSyncComplete', handleAgentSyncComplete);
-  }, []);
-
-  // Handle redirect to dashboard
-  if (shouldRedirect) {
-    console.log('🔄 Redirecting to dashboard...');
-    return <Navigate to="/dashboard" replace />;
-  }
-  
-  // More flexible access check - allow if we have payment completed, session_id, or agent data
-  const hasAccess = userData.paymentStatus === 'completed' || 
-                  sessionId || 
-                  (userData.agentId && userData.assistantId);
-  
-  // If no access and no data at all, redirect to start
-  if (!hasAccess && userDataKeys.length === 0) {
-    console.log('🚫 No access and no data - redirecting to home');
-    return <Navigate to="/" replace />;
-  }
-  
-  // If we have some data but no payment completion, show loading or redirect
-  if (!hasAccess && userDataKeys.length > 0) {
-    console.log('⏳ Have data but no payment completion - staying on snippet page');
-  }
-  
-  return (
-    <div className={`content-container snippet-container`}>
-      <motion.div
-        initial="initial"
-        animate="in"
-        exit="out"
-        variants={pageVariants}
-        transition={pageTransition}
-        className="snippet-step-container"
-      >
-        <SnippetStep />
-      </motion.div>
-    </div>
-  );
+  return null; // This component only handles route synchronization
 }
 
-// Main App component with Router
-export default function App() {
-  return (
-    <Router>
-      <AppContent />
-    </Router>
-  );
-}
+export default App;

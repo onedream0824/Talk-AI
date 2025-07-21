@@ -27,8 +27,9 @@ export function AuthGate({ children, fallback, redirectTo = '/' }: AuthGateProps
     hash: window.location.hash
   });
 
-  // Show loading state while checking authentication or during OAuth callback
-  if (isLoading || isOAuthCallback()) {
+  // Show loading state while checking authentication
+  // BUT: If user is authenticated and we're in OAuth callback, proceed (don't stay loading)
+  if (isLoading || (isOAuthCallback() && !user)) {
     console.log('AuthGate: Showing loading state');
     return (
       <div style={{
@@ -38,17 +39,35 @@ export function AuthGate({ children, fallback, redirectTo = '/' }: AuthGateProps
         minHeight: '400px',
         color: 'var(--color-purple-7)'
       }}>
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ 
-            fontSize: '1.5rem',
-            marginBottom: '0.5rem'
-          }}>
-            🔐
-          </div>
-          <p>{isOAuthCallback() ? 'Completing sign in...' : 'Checking authentication...'}</p>
+        <div style={{
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          gap: '16px'
+        }}>
+          <div style={{
+            width: '32px',
+            height: '32px',
+            border: '3px solid var(--color-purple-3)',
+            borderTop: '3px solid var(--color-purple-7)',
+            borderRadius: '50%',
+            animation: 'spin 1s linear infinite'
+          }} />
+          <p style={{ margin: 0, fontSize: '14px' }}>
+            {isOAuthCallback() ? 'Completing sign in...' : 'Loading...'}
+          </p>
         </div>
       </div>
     );
+  }
+
+  // Clean up OAuth callback URL parameters if user is authenticated
+  if (user && isOAuthCallback()) {
+    console.log('AuthGate: Cleaning up OAuth callback URL');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('code');
+    url.hash = '';
+    window.history.replaceState({}, '', url.toString());
   }
 
   // If user is authenticated, render children

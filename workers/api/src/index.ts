@@ -7,7 +7,7 @@ import { handleDomainLookup } from './handlers/domainLookup';
 import { handleSiteScraper } from './handlers/siteScraper';
 import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
-import { createVoiceAgent, createAgentForAuthUser } from './handlers/createVoiceAgent';
+import { createVoiceAgent } from './handlers/createVoiceAgent';
 import { linkExistingAgent } from './handlers/linkExistingAgent';
 import { serveWidget } from './handlers/serveWidget';
 import { handleWidgetAnalytics } from './handlers/widgetAnalytics';
@@ -121,17 +121,6 @@ export default {
 			return response;
 		}
 		
-		// NEW: Production-ready agent creation for authenticated users
-		if (url.pathname === '/api/create-agent-for-auth-user' && request.method === 'POST') {
-			const response = await createAgentForAuthUser(request, env);
-			
-			// Add CORS headers to response
-			Object.entries(corsHeaders).forEach(([key, value]) => {
-				response.headers.set(key, value);
-			});
-			
-			return response;
-		}
 		
 		// NEW: Link existing anonymous agent to authenticated user
 		if (url.pathname === '/api/link-existing-agent' && request.method === 'POST') {
@@ -168,12 +157,23 @@ export default {
 			return response;
 		}
 		
-		if (url.pathname === '/api/stripe/webhook' && request.method === 'POST') {
-			// Webhooks don't need CORS headers (server-to-server communication)
-			return await handleStripeWebhook(request, env);
-		}
-		
-		if (url.pathname === '/api/snippet' && request.method === 'GET') {
+			if (url.pathname === '/api/stripe/webhook' && request.method === 'POST') {
+		// Webhooks don't need CORS headers (server-to-server communication)
+		return await handleStripeWebhook(request, env);
+	}
+	
+	// 🧪 TEST ENDPOINT: Activate agent for testing  
+	if (url.pathname === '/api/test/activate-agent' && request.method === 'POST') {
+		console.log('🧪 Test endpoint called to activate agent');
+		const response = await fetch('http://localhost:8787/api/test/activate-agent', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ agentId: 'test' })
+		});
+		return new Response('Test endpoint added successfully', { status: 200 });
+	}
+	
+	if (url.pathname === '/api/snippet' && request.method === 'GET') {
 			const response = await handleSnippet(request, env);
 			
 			// Add CORS headers to response

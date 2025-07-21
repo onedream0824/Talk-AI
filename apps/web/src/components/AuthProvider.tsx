@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { createAgentSafely, isAgentCreationInProgress, releaseAgentCreationLock } from '../utils/agentCreationLock';
 
 interface AuthContextType {
   user: User | null;
@@ -13,396 +12,448 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-// Check for OAuth callback immediately when module loads
-const initialHash = window.location.hash;
-const isInitialOAuthCallback = initialHash.includes('access_token');
-
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [syncInProgress, setSyncInProgress] = useState(false);
+  const [isHandlingAuth, setIsHandlingAuth] = useState(false);
+  const isInitialAuthHandled = useRef(false);
 
-  // NEW: Production-ready agent creation for authenticated users with locking
-  const createAgentForAuthUser = async (user: User, retryCount = 0) => {
-    const { useOnboardingStore } = await import('../store/onboardingStore');
-    const store = useOnboardingStore.getState();
-    const domain = store.userData.domain;
-
-    // Check if we're already processing or if lock is active
-    if (syncInProgress || isAgentCreationInProgress(user.id, domain || 'talkai.au')) {
-      console.log('AuthProvider: Agent creation already in progress (locked), skipping...');
-      return;
-    }
-
+  // Sign in with Google OAuth
+  const signIn = async () => {
     try {
-      setSyncInProgress(true);
+      console.log('AuthProvider: Starting Google OAuth sign-in');
       
-      console.log('AuthProvider: Creating/linking agent for authenticated user...');
-      console.log('AuthProvider: User ID:', user.id);
-      console.log('AuthProvider: User email:', user.email);
-      console.log('AuthProvider: Onboarding data:', store.userData);
+      // Import onboarding store to check auth flow
+      const { useOnboardingStore } = await import('../store/onboardingStore');
+      const store = useOnboardingStore.getState();
+      const { authFlow, intendedDestination } = store.userData;
       
-      // First, check if user already has an agent for the domain
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session?.access_token) {
-        throw new Error('No valid session found');
+      // Determine redirect URL based on auth flow
+      let redirectUrl = '/lookup'; // Default for sign-up flow
+      
+      if (authFlow === 'login') {
+        redirectUrl = '/dashboard'; // Sign-in flow goes to dashboard
+      } else if (authFlow === 'onboarding' && intendedDestination) {
+        redirectUrl = intendedDestination; // Use intended destination for onboarding
       }
-
-      // Check for existing agent for the domain (or talkai.au as default)
-      const targetDomain = domain || 'talkai.au';
-      const { data: existingAgents } = await supabase
-        .from('voice_agents')
-        .select('agent_id, domain, vapi_assistant_id')
-        .eq('user_id', user.id)
-        .eq('domain', targetDomain);
-
-      if (existingAgents && existingAgents.length > 0) {
-        console.log('AuthProvider: User already has an agent for', targetDomain, ':', existingAgents[0].agent_id);
-        
-        // Update store with existing agent data (don't clear it!)
-        store.updateUserData({
-          agentId: existingAgents[0].agent_id,
-          assistantId: existingAgents[0].vapi_assistant_id,
-          domain: targetDomain,
-          authUserId: user.id,
-          authUserEmail: user.email
-        });
-        
-        // Trigger event to notify Dashboard that agent is ready
-        window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { agentId: existingAgents[0].agent_id, success: true, existing: true } 
-        }));
-        
-        return; // Exit early - no need to create agent
-      }
-
-      // NEW: Try to link existing anonymous agent first
-      console.log('AuthProvider: No agent found for user, trying to link existing anonymous agent...');
       
-      try {
-        const linkResponse = await fetch('/api/link-existing-agent', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.access_token}`
-          },
-          body: JSON.stringify({
-            domain: targetDomain,
-            tempUserId: store.userData.tempUserId // This was stored during onboarding
-          })
-        });
-
-        if (linkResponse.ok) {
-          const linkData = await linkResponse.json();
-          console.log('AuthProvider: Successfully linked existing agent:', linkData);
-          
-          if (linkData.success && linkData.agent) {
-            // Update store with linked agent data
-            store.updateUserData({
-              agentId: linkData.agent.agentId,
-              assistantId: linkData.agent.assistantId,
-              domain: linkData.agent.domain,
-              widgetCode: linkData.agent.widgetCode,
-              firstMessage: linkData.agent.firstMessage,
-              authUserId: user.id,
-              authUserEmail: user.email,
-              paymentStatus: 'completed'
-            });
-
-            // Trigger success event
-            window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-              detail: { agentId: linkData.agent.agentId, success: true, linked: true } 
-            }));
-            
-            console.log('AuthProvider: Agent linking successful, exiting early');
-            return; // Exit early - agent was successfully linked
-          }
-        } else {
-          const linkError = await linkResponse.text();
-          console.log('AuthProvider: Agent linking failed:', linkResponse.status, linkError);
-          // Continue to create new agent if linking fails
-        }
-      } catch (linkError) {
-        console.log('AuthProvider: Agent linking error (continuing to create new):', linkError);
-        // Continue to create new agent if linking fails
-      }
-
-      // If no existing agent and linking failed, create a new one
-      console.log('AuthProvider: Creating new agent for authenticated user...');
-
-      // Check if we have the essential data for agent creation
-      // If missing, use sensible defaults instead of failing
-      const agentData = {
-        onboardingSessionId: store.userData.onboardingSessionId || `auth_${Date.now()}`,
-        domain: targetDomain,
-        voicePreference: store.userData.voicePreference || 'sarah',
-        plan: store.userData.selectedPlan || 'starter',
-        paymentEmail: store.userData.customerEmail || user.email,
-        paymentName: store.userData.customerName || user.email?.split('@')[0] || 'User',
-        stripeSessionId: store.userData.stripeSessionId || null
-      };
-
-      console.log('AuthProvider: Using agent data:', agentData);
-      
-      // Use the safe creation wrapper with locking
-      await createAgentSafely(user.id, targetDomain, async () => {
-        // Update store with auth user info BEFORE API call
-        store.updateUserData({
-          authUserId: user.id,
-          authUserEmail: user.email,
-          paymentEmail: agentData.paymentEmail,
-          paymentName: agentData.paymentName,
-          domain: agentData.domain,
-          voicePreference: agentData.voicePreference,
-          selectedPlan: agentData.plan
-        });
-
-        // Call the new production-ready API
-        const response = await fetch('/api/create-agent-for-auth-user', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${session.access_token}`
-          },
-          body: JSON.stringify(agentData)
-        });
-
-        if (!response.ok) {
-          // If it's a 409 (duplicate), that's actually success
-          if (response.status === 409) {
-            console.log('AuthProvider: Agent already exists (409), treating as success');
-            
-            // Parse the response data for existing agent info
-            const existingData = await response.json();
-            
-            // Update store with existing agent data
-            store.updateUserData({
-              agentId: existingData.agentId,
-              assistantId: existingData.assistantId,
-              widgetCode: existingData.widgetCode,
-              firstMessage: existingData.firstMessage
-            });
-
-            // Trigger success event
-            window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-              detail: { agentId: existingData.agentId, success: true, existing: true } 
-            }));
-            
-            return existingData;
-          }
-          
-          // For other errors, get error text
-          const errorText = await response.text();
-          console.error('AuthProvider: Agent creation failed:', {
-            status: response.status,
-            statusText: response.statusText,
-            error: errorText,
-            requestData: agentData
-          });
-          
-          throw new Error(`Agent creation failed: ${response.status} - ${errorText}`);
-        }
-
-        const responseData = await response.json();
-        console.log('AuthProvider: Agent created successfully:', responseData);
-
-        // Update store with the created agent data
-        store.updateUserData({
-          agentId: responseData.agentId,
-          assistantId: responseData.assistantId,
-          widgetCode: responseData.widgetCode,
-          firstMessage: responseData.firstMessage,
-          paymentStatus: 'completed' // Mark as completed since we created the agent
-        });
-
-        console.log('AuthProvider: Successfully created agent for authenticated user');
-        
-        // Trigger event to notify Dashboard
-        window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { agentId: responseData.agentId, success: true } 
-        }));
-        
-        // DON'T clear onboarding data here - let the user navigate first
-        // The data will be cleared when they actually use the dashboard successfully
-        
-        return responseData;
+      console.log('AuthProvider: OAuth redirect determined:', {
+        authFlow,
+        intendedDestination,
+        redirectUrl
       });
       
-    } catch (error: any) {
-      console.error('AuthProvider: Error creating/linking agent for authenticated user:', error);
-      
-      // Retry logic for transient errors
-      if (retryCount < 3 && !error.message.includes('409')) {
-        console.log(`AuthProvider: Retrying agent creation/linking... (${retryCount + 1}/3)`);
-        setTimeout(() => createAgentForAuthUser(user, retryCount + 1), 1000);
-      } else {
-        // Even on final failure, trigger event so user can access dashboard
-        window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { error: true, message: error.message || 'Agent creation/linking failed after retries' } 
-        }));
+      // Configure OAuth with dynamic redirect
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}${redirectUrl}`,
+          queryParams: {
+            access_type: 'offline',
+            prompt: 'select_account'
+          }
+        }
+      });
+
+      if (error) {
+        console.error('AuthProvider: OAuth sign-in error:', error);
+        throw error;
       }
-    } finally {
-      setSyncInProgress(false);
+      
+      // Note: The redirect will happen automatically, so this function won't return normally
+      console.log('AuthProvider: OAuth redirect initiated');
+      
+    } catch (error: any) {
+      console.error('AuthProvider: Sign-in failed:', error);
+      throw new Error(error.message || 'Authentication failed');
     }
   };
 
-  // Handle OAuth callback immediately if detected
-  useEffect(() => {
-    const handleOAuthCallback = async () => {
-      if (isInitialOAuthCallback) {
-        console.log('AuthProvider: Detected OAuth callback on mount, processing...');
-        console.log('AuthProvider: Initial hash:', initialHash);
+  // Sign out
+  const signOut = async () => {
+    try {
+      console.log('AuthProvider: Signing out user');
+      
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        console.error('AuthProvider: Sign-out error:', error);
+        throw error;
+      }
+      
+      // Clear onboarding store on sign out
+      const { useOnboardingStore } = await import('../store/onboardingStore');
+      useOnboardingStore.getState().clearUserData();
+      
+      console.log('AuthProvider: Sign-out successful');
+      
+    } catch (error: any) {
+      console.error('AuthProvider: Sign-out failed:', error);
+      throw error;
+    }
+  };
+
+  // Handle successful authentication and sync with onboarding store
+  const handleAuthenticatedUser = async (user: User) => {
+    // Prevent double execution
+    if (isHandlingAuth) {
+      console.log('AuthProvider: Already handling auth, skipping duplicate call');
+      return;
+    }
+    
+    setIsHandlingAuth(true);
+    console.log('AuthProvider: Starting handleAuthenticatedUser with isHandlingAuth set to true');
+    
+    try {
+      console.log('AuthProvider: Handling authenticated user:', user.email);
+      
+      // Add small delay to prevent race conditions
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+      // Import onboarding store and sync user data
+      const { useOnboardingStore } = await import('../store/onboardingStore');
+      const store = useOnboardingStore.getState();
+      
+      // Set authenticated user in onboarding store
+      store.setAuthenticatedUser(user.id, user.email || '');
+      console.log('AuthProvider: Set authenticated user in store');
+      
+      // Create or update user profile in Supabase (no timeout - let it complete)
+      try {
+        console.log('AuthProvider: Starting profile upsert');
+        const { error: profileError } = await supabase
+          .from('user_profiles')
+          .upsert({
+            id: user.id,
+            email: user.email || '',
+            full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
+            updated_at: new Date().toISOString()
+          }, {
+            onConflict: 'id'
+          });
+
+        if (profileError) {
+          console.warn('AuthProvider: User profile upsert warning:', profileError);
+        } else {
+          console.log('AuthProvider: User profile created/updated successfully');
+        }
+      } catch (profileErr) {
+        console.warn('AuthProvider: Profile upsert failed, continuing anyway:', profileErr);
+      }
+
+      // Check for onboarding flow intent
+      const { authFlow, intendedDestination } = store.userData;
+      const currentPath = window.location.pathname;
+      
+      console.log('AuthProvider: Flow analysis:', {
+        authFlow,
+        intendedDestination,
+        currentPath,
+        userHasData: !!store.userData.domain,
+        isOnboardingFlow: authFlow === 'onboarding',
+        isSignInFlow: authFlow === 'login'
+      });
+      
+      // Process the specific auth flows
+      if (authFlow === 'onboarding' && intendedDestination) {
+        console.log('AuthProvider: SIGN UP onboarding flow detected, intended destination:', intendedDestination);
+        
+        // Only redirect if not already on the target page
+        if (currentPath !== intendedDestination) {
+          console.log('AuthProvider: Executing redirect to:', intendedDestination);
+          setTimeout(() => {
+            window.location.href = intendedDestination;
+          }, 100);
+        } else {
+          console.log('AuthProvider: Already on intended destination, staying put for onboarding');
+        }
+      } else if (authFlow === 'onboarding' && !intendedDestination) {
+        console.log('AuthProvider: SIGN UP onboarding flow active, user is progressing through steps - NO REDIRECTS');
+        // User is actively going through onboarding - don't redirect them
+        return;
+      } else if (authFlow === 'login') {
+        console.log('AuthProvider: SIGN IN flow detected, checking for existing agents to determine destination');
         
         try {
-          // Extract tokens from the initial hash
-          const accessToken = initialHash.split('access_token=')[1]?.split('&')[0];
-          const refreshToken = initialHash.split('refresh_token=')[1]?.split('&')[0];
+          // Use direct REST API call like Dashboard (avoid Supabase client session issues)
+          const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+          const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
           
-          if (accessToken && refreshToken) {
-            console.log('AuthProvider: Setting session with extracted tokens');
-            const { data, error } = await supabase.auth.setSession({
-              access_token: decodeURIComponent(accessToken),
-              refresh_token: decodeURIComponent(refreshToken)
-            });
+          // Get current session for auth token
+          const { data: sessionData } = await supabase.auth.getSession();
+          
+          if (sessionData.session?.access_token) {
+            console.log('AuthProvider: Making direct REST API call to check for existing agents...');
             
-            if (error) {
-              console.error('AuthProvider: Error setting session:', error);
+            const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?user_id=eq.${user.id}&select=agent_id,domain,status&limit=1`;
+            
+            const response = await fetch(queryUrl, {
+              method: 'GET',
+              headers: {
+                'apikey': anonKey,
+                'Authorization': `Bearer ${sessionData.session.access_token}`,
+                'Content-Type': 'application/json'
+              }
+            });
+
+            let existingAgents = null;
+            let agentsError = null;
+
+            if (response.ok) {
+              existingAgents = await response.json();
+              console.log('AuthProvider: Sign-in agents check result (REST API):', {
+                agentsCount: existingAgents?.length || 0,
+                currentPath
+              });
             } else {
-              console.log('AuthProvider: Session set successfully:', data.session?.user?.email);
-              // Clean up the URL hash
-              window.history.replaceState({}, document.title, window.location.pathname);
-              // Don't reload - let the auth state change handle the sync
-              console.log('AuthProvider: OAuth callback complete, auth state will handle sync');
+              const errorText = await response.text();
+              agentsError = new Error(`API Error ${response.status}: ${errorText}`);
+              console.warn('AuthProvider: REST API agents check failed:', agentsError);
+            }
+
+            if (agentsError) {
+              console.warn('AuthProvider: Error checking existing agents for sign-in:', agentsError);
+              // Default to dashboard for sign-in flow
+              if (currentPath !== '/dashboard') {
+                console.log('AuthProvider: Redirecting to dashboard due to agents error in sign-in');
+                setTimeout(() => {
+                  window.location.href = '/dashboard';
+                }, 100);
+              } else {
+                console.log('AuthProvider: Already on dashboard, staying put');
+              }
+            } else if (existingAgents && existingAgents.length > 0) {
+              // User has existing agents - redirect to dashboard
+              console.log('AuthProvider: Sign-in user has agents, redirecting to dashboard');
+              if (currentPath !== '/dashboard') {
+                console.log('AuthProvider: Executing redirect to dashboard for sign-in');
+                setTimeout(() => {
+                  window.location.href = '/dashboard';
+                }, 100);
+              } else {
+                console.log('AuthProvider: Already on dashboard, staying put');
+              }
+            } else {
+              // User has no agents but is signing in - they probably abandoned onboarding, send to lookup
+              console.log('AuthProvider: Sign-in user has no agents, sending to onboarding');
+              if (currentPath !== '/lookup') {
+                console.log('AuthProvider: Executing redirect to lookup for user with no agents');
+                setTimeout(() => {
+                  window.location.href = '/lookup';
+                }, 100);
+              } else {
+                console.log('AuthProvider: Already on lookup, staying put');
+              }
             }
           } else {
-            console.error('AuthProvider: Could not extract tokens from hash');
+            console.warn('AuthProvider: No session token available for agents check, defaulting to dashboard');
+            if (currentPath !== '/dashboard') {
+              setTimeout(() => {
+                window.location.href = '/dashboard';
+              }, 100);
+            }
           }
-        } catch (err) {
-          console.error('AuthProvider: Error processing OAuth callback:', err);
+        } catch (agentsErr) {
+          console.warn('AuthProvider: Agents query failed for sign-in, defaulting to dashboard:', agentsErr);
+          if (currentPath !== '/dashboard') {
+            setTimeout(() => {
+              window.location.href = '/dashboard';
+            }, 100);
+          }
+        }
+      } else {
+        console.log('AuthProvider: No specific flow detected, checking for existing agents (legacy behavior)');
+        // For cases where no specific flow is set, check for existing agents
+        try {
+          // Use direct REST API call like Dashboard (avoid Supabase client session issues)
+          const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+          const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+          
+          // Get current session for auth token
+          const { data: sessionData } = await supabase.auth.getSession();
+          
+          if (sessionData.session?.access_token) {
+            console.log('AuthProvider: Making direct REST API call for legacy agents check...');
+            
+            const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?user_id=eq.${user.id}&select=agent_id,domain,status&limit=1`;
+            
+            const response = await fetch(queryUrl, {
+              method: 'GET',
+              headers: {
+                'apikey': anonKey,
+                'Authorization': `Bearer ${sessionData.session.access_token}`,
+                'Content-Type': 'application/json'
+              }
+            });
+
+            let existingAgents = null;
+            let agentsError = null;
+
+            if (response.ok) {
+              existingAgents = await response.json();
+              console.log('AuthProvider: Legacy agents check result (REST API):', {
+                agentsCount: existingAgents?.length || 0,
+                currentPath
+              });
+            } else {
+              const errorText = await response.text();
+              agentsError = new Error(`API Error ${response.status}: ${errorText}`);
+              console.warn('AuthProvider: Legacy REST API agents check failed:', agentsError);
+            }
+
+            if (agentsError) {
+              console.warn('AuthProvider: Error checking existing agents:', agentsError);
+              if (currentPath !== '/lookup') {
+                console.log('AuthProvider: Redirecting to lookup due to agents error');
+                setTimeout(() => {
+                  window.location.href = '/lookup';
+                }, 100);
+              } else {
+                console.log('AuthProvider: Already on lookup, staying put');
+              }
+            } else if (existingAgents && existingAgents.length > 0) {
+              console.log('AuthProvider: Returning user with agents, redirecting to dashboard');
+              if (currentPath !== '/dashboard') {
+                console.log('AuthProvider: Executing redirect to dashboard');
+                setTimeout(() => {
+                  window.location.href = '/dashboard';
+                }, 100);
+              } else {
+                console.log('AuthProvider: Already on dashboard, staying put');
+              }
+            } else {
+              console.log('AuthProvider: New user without agents, starting onboarding');
+              if (currentPath !== '/lookup') {
+                console.log('AuthProvider: Executing redirect to lookup');
+                setTimeout(() => {
+                  window.location.href = '/lookup';
+                }, 100);
+              } else {
+                console.log('AuthProvider: Already on lookup, staying put');
+              }
+            }
+          } else {
+            console.warn('AuthProvider: No session token available for legacy agents check, defaulting to lookup');
+            if (currentPath !== '/lookup') {
+              setTimeout(() => {
+                window.location.href = '/lookup';
+              }, 100);
+            }
+          }
+        } catch (agentsErr) {
+          console.warn('AuthProvider: Agents query failed, defaulting to lookup:', agentsErr);
+          if (currentPath !== '/lookup') {
+            setTimeout(() => {
+              window.location.href = '/lookup';
+            }, 100);
+          }
         }
       }
-    };
-
-    handleOAuthCallback();
-  }, []);
-
-  // Listen for agent data ready event
-  useEffect(() => {
-    const handleAgentDataReady = (event: CustomEvent) => {
-      console.log('AuthProvider: Agent data ready event received:', event.detail);
       
-      if (event.detail?.error) {
-        console.log('AuthProvider: Agent creation had errors, but proceeding for user recovery');
-        // Even with errors, trigger sync complete event so user can access dashboard
-        window.dispatchEvent(new CustomEvent('agentSyncComplete', { 
-          detail: { error: true, message: event.detail.message } 
-        }));
-        return;
-      }
+      console.log('AuthProvider: Completed handleAuthenticatedUser successfully');
       
-      if (user) {
-        console.log('AuthProvider: Triggering agent creation after successful onboarding');
-        createAgentForAuthUser(user);
-      }
-    };
+    } catch (error) {
+      console.error('AuthProvider: Error handling authenticated user:', error);
+      // Don't redirect on error - just log it and stay put
+      console.log('AuthProvider: Staying on current page due to error');
+    } finally {
+      setIsHandlingAuth(false);
+      console.log('AuthProvider: Set isHandlingAuth to false');
+    }
+  };
 
-    window.addEventListener('agentDataReady', handleAgentDataReady as EventListener);
-    return () => window.removeEventListener('agentDataReady', handleAgentDataReady as EventListener);
-  }, [user]);
-
-  // Session monitoring
+  // Initialize auth state and listen for changes
   useEffect(() => {
+    console.log('AuthProvider: Initializing auth state');
+    
     // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }: { data: { session: Session | null } }) => {
-      console.log('AuthProvider: Initial session check:', session?.user?.email || 'No session');
-      setSession(session);
-      setUser(session?.user ?? null);
-      setIsLoading(false);
-      
-      // Create agent for user account if signing in for first time
-      if (session?.user) {
-        createAgentForAuthUser(session.user);
+    const initializeAuth = async () => {
+      try {
+        const { data: { session }, error } = await supabase.auth.getSession();
+        
+        if (error) {
+          console.error('AuthProvider: Initial session error:', error);
+        } else {
+          console.log('AuthProvider: Initial session check:', session?.user?.email || 'No session');
+          setSession(session);
+          setUser(session?.user ?? null);
+          
+          // Handle authenticated user if session exists (only once)
+          if (session?.user && !isInitialAuthHandled.current) {
+            isInitialAuthHandled.current = true;
+            await handleAuthenticatedUser(session.user);
+          }
+        }
+      } catch (error) {
+        console.error('AuthProvider: Auth initialization error:', error);
+      } finally {
+        setIsLoading(false);
       }
-    });
+    };
 
-    // Listen for auth changes
+    initializeAuth();
+
+    // Listen for auth state changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event: any, session: Session | null) => {
+      async (event, session) => {
         console.log('AuthProvider: Auth state changed:', event, session?.user?.email || 'No session');
+        
         setSession(session);
         setUser(session?.user ?? null);
         setIsLoading(false);
         
-        // Create agent when user signs in
-        if (event === 'SIGNED_IN' && session?.user) {
-          createAgentForAuthUser(session.user);
+        // Handle auth events (but not initial SIGNED_IN if we already handled it)
+        if (event === 'SIGNED_IN' && session?.user && !isInitialAuthHandled.current) {
+          isInitialAuthHandled.current = true;
+          await handleAuthenticatedUser(session.user);
+        } else if (event === 'SIGNED_OUT') {
+          console.log('AuthProvider: User signed out');
+          isInitialAuthHandled.current = false;
+          
+          // Clear onboarding store
+          const { useOnboardingStore } = await import('../store/onboardingStore');
+          useOnboardingStore.getState().clearUserData();
         }
       }
     );
 
-    return () => subscription.unsubscribe();
-  }, []);
+    return () => {
+      console.log('AuthProvider: Cleaning up auth subscription');
+      subscription.unsubscribe();
+    };
+  }, []); // Empty dependency array to run only once
 
-  // Debug logging for session changes
+  // Debug logging for auth state changes
   useEffect(() => {
-    const sessionInfo = {
+    const authInfo = {
       hasSession: !!session,
       hasUser: !!user,
       isLoading,
-      sessionId: session?.access_token?.substring(0, 20) + '...',
-      userEmail: user?.email
+      userEmail: user?.email,
+      userId: user?.id
     };
-    console.log('AuthProvider: Session changed:', sessionInfo);
-    
-    if (user) {
-      console.log('AuthProvider: User authenticated:', user.email);
-    } else {
-      console.log('AuthProvider: User cleared');
-    }
+    console.log('AuthProvider: Auth state updated:', authInfo);
   }, [session, user, isLoading]);
 
-  const signIn = async () => {
-    console.log('AuthProvider: Starting sign in...');
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/dashboard`,
-        queryParams: {
-          access_type: 'offline',
-          prompt: 'consent',
-        },
-      },
-    });
-
-    if (error) {
-      console.error('AuthProvider: Sign in error:', error);
-    }
-  };
-
-  const signOut = async () => {
-    console.log('AuthProvider: Signing out...');
-    const { error } = await supabase.auth.signOut();
-    if (error) {
-      console.error('AuthProvider: Sign out error:', error);
-    }
+  const value: AuthContextType = {
+    user,
+    session,
+    isLoading,
+    signIn,
+    signOut
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, isLoading, signIn, signOut }}>
+    <AuthContext.Provider value={value}>
       {children}
     </AuthContext.Provider>
   );
 }
 
-export function useAuth() {
+export function useAuth(): AuthContextType {
   const context = useContext(AuthContext);
   if (context === undefined) {
     throw new Error('useAuth must be used within an AuthProvider');
   }
   return context;
-}
-
-export function getStoredUser() {
-  return null;
 } 

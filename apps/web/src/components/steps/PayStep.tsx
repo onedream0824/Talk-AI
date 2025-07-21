@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
+import { useAuth } from '../AuthProvider';
 import { CreditCard, Lock, CheckCircle, Loader2, Shield, ArrowLeft } from 'lucide-react';
 
 // API configuration - using Vite proxy for local development
@@ -8,12 +9,12 @@ const API_BASE_URL = '/api';
 
 export default function PayStep() {
   const navigate = useNavigate();
-  const { nextStep, updateUserData, userData } = useOnboardingStore();
-
+  const { user } = useAuth();
+  const { nextStep, updateUserData, userData, isUserAuthenticated } = useOnboardingStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const [formData, setFormData] = useState({
-    name: userData.customerName || '',
-    email: userData.customerEmail || ''
+    name: userData.customerName || user?.user_metadata?.full_name || '',
+    email: userData.customerEmail || user?.email || ''
   });
 
   // Get selected plan details - Updated pricing structure
@@ -36,6 +37,20 @@ export default function PayStep() {
   
   // Validation and edge case handling
   useEffect(() => {
+    // Check authentication first
+    if (!isUserAuthenticated() || !user) {
+      console.log('User not authenticated, redirecting to home');
+      navigate('/');
+      return;
+    }
+
+    // Check required onboarding data
+    if (!userData.domain || !userData.voicePreference || !userData.selectedPlan) {
+      console.log('Missing required onboarding data, redirecting to lookup');
+      navigate('/lookup');
+      return;
+    }
+
     // If no plan is selected, redirect back to pricing
     if (!userData.selectedPlan) {
       console.log('No plan selected, redirecting to pricing');
@@ -56,15 +71,15 @@ export default function PayStep() {
       navigate('/pricing');
       return;
     }
-  }, [userData.selectedPlan, planDetails, navigate]);
+  }, [userData.selectedPlan, planDetails, navigate, isUserAuthenticated, user, userData.domain, userData.voicePreference]);
 
-  // Don't render if we don't have a valid plan (will redirect)
-  if (!userData.selectedPlan || userData.selectedPlan === 'enterprise' || !planDetails) {
+  // Don't render if we don't have a valid authenticated user and plan
+  if (!isUserAuthenticated() || !user || !userData.selectedPlan || userData.selectedPlan === 'enterprise' || !planDetails) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-indigo-50 flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="w-8 h-8 animate-spin text-purple-600 mx-auto mb-4" />
-          <p className="text-gray-600">Redirecting to plan selection...</p>
+          <p className="text-gray-600">Validating authentication and plan...</p>
         </div>
       </div>
     );
@@ -81,10 +96,19 @@ export default function PayStep() {
 
   const createVoiceAgent = async () => {
     try {
+      // Get auth token for API call
+      const { supabase } = await import('../../lib/supabase');
+      const { data: { session } } = await supabase.auth.getSession();
+      
+      if (!session?.access_token) {
+        throw new Error('No valid session token for agent creation');
+      }
+
       const response = await fetch('/api/create-voice-agent', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
         },
         body: JSON.stringify({
           domain: userData.domain,
@@ -123,6 +147,16 @@ export default function PayStep() {
     setIsProcessing(true);
 
     try {
+      // Validate authentication before proceeding
+      if (!isUserAuthenticated() || !user) {
+        throw new Error('You must be signed in to complete payment');
+      }
+
+      // Validate form data
+      if (!formData.name.trim() || !formData.email.trim()) {
+        throw new Error('Please fill in all required fields');
+      }
+
       // Save customer data to store before redirecting
       updateUserData({
         customerName: formData.name,
@@ -130,6 +164,8 @@ export default function PayStep() {
       });
 
       console.log('=== STARTING STRIPE CHECKOUT PROCESS ===');
+      console.log('Authenticated User ID:', user.id);
+      console.log('Authenticated User Email:', user.email);
       console.log('Selected plan:', userData.selectedPlan);
       console.log('Domain:', userData.domain);
       console.log('Customer data:', { name: formData.name, email: formData.email });
@@ -149,7 +185,6 @@ export default function PayStep() {
       });
 
       console.log('Pricing response status:', pricingResponse.status);
-      console.log('Pricing response headers:', Object.fromEntries(pricingResponse.headers.entries()));
 
       if (!pricingResponse.ok) {
         const errorText = await pricingResponse.text();
@@ -164,14 +199,21 @@ export default function PayStep() {
         throw new Error('No price JWT received from pricing API');
       }
 
-      // Step 2: Create Stripe checkout session
-      console.log('Step 2: Calling Stripe checkout API...');
+      // Step 2: Create Stripe checkout session with authenticated user metadata
+      console.log('Step 2: Calling Stripe checkout API with authenticated user metadata...');
       const checkoutPayload = {
-        priceToken: pricingData.priceJWT,
-        customerEmail: formData.email,
-        customerName: formData.name,
-        successUrl: `${window.location.origin}/snippet?session_id={CHECKOUT_SESSION_ID}`,
-        cancelUrl: `${window.location.origin}/payment`
+        priceToken: pricingData.priceJWT,          // ✅ Required for Stripe
+        customerEmail: formData.email,             // ✅ Required for Stripe  
+        customerName: formData.name,               // ✅ Required for Stripe
+        successUrl: `${window.location.origin}/snippet?session_id={CHECKOUT_SESSION_ID}`, // ✅ Required
+        cancelUrl: `${window.location.origin}/pay`, // ✅ Required
+        metadata: {                                // ✅ User data properly in metadata
+          userId: user.id,
+          domain: userData.domain,
+          tier: userData.selectedPlan,
+          voicePreset: userData.voicePreference,
+          userEmail: user.email
+        }
       };
       console.log('Checkout payload:', checkoutPayload);
 
@@ -185,7 +227,6 @@ export default function PayStep() {
       });
 
       console.log('Checkout response status:', checkoutResponse.status);
-      console.log('Checkout response headers:', Object.fromEntries(checkoutResponse.headers.entries()));
 
       if (!checkoutResponse.ok) {
         const errorText = await checkoutResponse.text();
@@ -304,7 +345,18 @@ export default function PayStep() {
                   Checkout Details
                 </h2>
 
-                                  <form onSubmit={handleSubmit} className="space-y-6">
+                {/* Authentication Status Display */}
+                <div className="bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl p-4 mb-6">
+                  <div className="flex items-center gap-3">
+                    <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
+                    <div>
+                      <h4 className="font-semibold text-green-900 dark:text-green-100">Signed in as {user.email}</h4>
+                      <p className="text-sm text-green-700 dark:text-green-300">Your agent will be linked to this account</p>
+                    </div>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSubmit} className="space-y-6">
                   {/* Stripe Notice */}
                   <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
                     <div className="flex items-center gap-3">
@@ -318,7 +370,7 @@ export default function PayStep() {
 
                   {/* Customer Information */}
                   <div className="space-y-4">
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Customer Information</h3>
+                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Billing Information</h3>
                     
                     <div className="grid md:grid-cols-2 gap-4">
                       <div>
@@ -349,6 +401,9 @@ export default function PayStep() {
                           placeholder="john@example.com"
                           required
                         />
+                        <p className="text-xs text-gray-500 mt-1">
+                          This should match your account email: {user.email}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -371,7 +426,7 @@ export default function PayStep() {
                     ) : (
                       <>
                         <CreditCard className="w-5 h-5" />
-                        Continue to Stripe Checkout
+                        Continue to Stripe Checkout - {displayPrice}
                       </>
                     )}
                   </button>
@@ -406,6 +461,16 @@ export default function PayStep() {
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-gray-500 dark:text-gray-400">Conversation limit</span>
                     <span className="text-gray-500 dark:text-gray-400">{conversationLimit}</span>
+                  </div>
+
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-gray-500 dark:text-gray-400">Domain</span>
+                    <span className="text-gray-500 dark:text-gray-400">{userData.domain}</span>
+                  </div>
+
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-gray-500 dark:text-gray-400">Voice</span>
+                    <span className="text-gray-500 dark:text-gray-400 capitalize">{userData.voicePreference}</span>
                   </div>
                   
                   <div className="flex justify-between items-center">

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from './AuthProvider';
-import { supabase } from '../lib/supabase';
+import { supabase } from '../lib/supabase'; // Use same instance as AuthProvider
 import { 
   Home, 
   Settings, 
@@ -35,12 +35,16 @@ interface AgentSettings {
   voicePreference: string;
   firstMessage: string;
   voiceTone?: 'professional' | 'friendly' | 'casual';
-  customization: {
+  customization?: {
     color: string;
     position: string;
     theme: string;
   };
   plan: string;
+  widgetCode?: string;
+  scraped_content?: string;
+  customer_name?: string;
+  customer_email?: string;
 }
 
 type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'settings';
@@ -62,17 +66,31 @@ const sidebarItems: SidebarItem[] = [
 ];
 
 export default function Dashboard() {
-  const { user, signOut } = useAuth();
+  const { user, session, signOut } = useAuth();
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadingError, setLoadingError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
   const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
+    if (user && session) {
+      loadAgentSettings();
+    } else {
+      setIsLoading(false);
+    }
+  }, [user, session]);
+
+  const retryLoading = () => {
+    console.log('Dashboard: Retrying to load agent settings...');
+    setRetryCount(prev => prev + 1);
+    setLoadingError(null);
+    setIsLoading(true);
     loadAgentSettings();
-  }, [user]);
+  };
 
   // Listen for agent sync completion to refresh data
   useEffect(() => {
@@ -94,128 +112,117 @@ export default function Dashboard() {
   }, []);
 
   const loadAgentSettings = async () => {
-    if (!user) return;
+    if (!user || !session) return;
 
     try {
-      // Debug logging
-      console.log('Dashboard: Loading agents for user ID:', user.id);
-      console.log('Dashboard: User email:', user.email);
+      setIsLoading(true);
+      console.log('🔍 Dashboard: Starting agent lookup for user:', {
+        userId: user.id,
+        userEmail: user.email,
+        sessionValid: !!session?.access_token,
+        timestamp: new Date().toISOString()
+      });
       
-      // First, let's check ALL agents in the database to see what user_ids exist
-      const { data: allAgents } = await supabase
-        .from('voice_agents')
-        .select('agent_id, user_id, domain, status, customer_email, vapi_assistant_id, created_at')
-        .order('updated_at', { ascending: false });
+      if (session.user.id !== user.id) {
+        console.error('🚨 Dashboard: Session user mismatch:', {
+          sessionUserId: session.user.id,
+          authUserId: user.id
+        });
+        throw new Error('Session user mismatch - please log in again');
+      }
       
-      if (allAgents && allAgents.length > 0) {
-        console.log('Dashboard: All agents in database:', allAgents);
-        console.log('Dashboard: Looking for agents matching user_id:', user.id);
+      // BYPASS the hanging supabase.auth.getSession() call
+      // Create a fresh authenticated request with explicit headers
+      console.log('🔍 Dashboard: Creating direct authenticated request...');
+      
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+      
+      // Direct REST API call to Supabase with proper auth headers
+      const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?user_id=eq.${user.id}&select=*&order=created_at.desc&limit=5`;
+      
+      console.log('🔍 Dashboard: Making direct REST API call...');
+      console.log('🔍 Dashboard: URL:', queryUrl);
+      console.log('🔍 Dashboard: Auth token length:', session.access_token.length);
+      
+      const requestPromise = fetch(queryUrl, {
+        method: 'GET',
+        headers: {
+          'apikey': anonKey,
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        }
+      });
+      
+      // Add timeout
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('REST API query timeout after 15 seconds')), 15000)
+      );
+      
+      console.log('🔍 Dashboard: Executing REST API call with timeout...');
+      const response = await Promise.race([requestPromise, timeoutPromise]) as Response;
+      
+      console.log('🔍 Dashboard: REST API response:', {
+        status: response.status,
+        statusText: response.statusText,
+        headers: Object.fromEntries(response.headers.entries())
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('🚨 Dashboard: REST API error:', errorText);
+        throw new Error(`API Error ${response.status}: ${errorText}`);
       }
-
-      // Load all agents for the user, ordered by most recent
-      const { data, error } = await supabase
-        .from('voice_agents')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('status', 'active')
-        .order('updated_at', { ascending: false });
-
-      if (error && error.code !== 'PGRST116') {
-        console.error('Error loading agent settings:', error);
-        return;
-      }
+      
+      const data = await response.json();
+      console.log('🔍 Dashboard: Query completed successfully:', { 
+        dataCount: data?.length || 0,
+        data: data
+      });
 
       if (data && data.length > 0) {
-        console.log('Dashboard: Found agents:', data.length);
-        console.log('Dashboard: Agent data:', data);
-        
-        // WARNING: User has multiple agents - this shouldn't happen!
-        if (data.length > 1) {
-          console.warn('🚨 MULTIPLE AGENTS FOUND FOR USER:', data.length);
-          console.warn('🚨 This indicates a bug in agent creation process');
-          data.forEach((agent: any, index: number) => {
-            console.warn(`🚨 Agent ${index + 1}:`, {
-              domain: agent.domain,
-              assistantId: agent.vapi_assistant_id,
-              createdAt: agent.created_at,
-              agentId: agent.agent_id
-            });
-          });
-          
-          // IMPORTANT: If user has multiple agents, they've definitely completed onboarding
-          // Clear the onboarding data to prevent confusion and use the most recent agent
-          console.log('Dashboard: Multiple agents detected, clearing onboarding data to prevent confusion');
-          try {
-            const { useOnboardingStore } = await import('../store/onboardingStore');
-            const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
-            clearAfterDashboardNavigation();
-            console.log('Dashboard: Onboarding data cleared due to multiple agents');
-          } catch (clearError) {
-            console.warn('Dashboard: Failed to clear onboarding data:', clearError);
-          }
-        }
-        
-        // Smart agent selection: prioritize agent matching current onboarding domain
-        let primaryAgent = data[0]; // Default to most recent
-        
-        // Check if we have onboarding data with a domain
-        try {
-          const { useOnboardingStore } = await import('../store/onboardingStore');
-          const onboardingData = useOnboardingStore.getState().getUserData();
-          
-          if (onboardingData.domain && data.length > 1) {
-            // Look for agent matching the onboarding domain
-            const matchingAgent = data.find((agent: any) => agent.domain === onboardingData.domain);
-            if (matchingAgent) {
-              primaryAgent = matchingAgent;
-              console.log('Dashboard: Selected agent matching onboarding domain:', primaryAgent.domain, 'Assistant ID:', primaryAgent.vapi_assistant_id);
-            } else {
-              console.log('Dashboard: No agent found matching onboarding domain:', onboardingData.domain, 'using most recent');
-              console.log('Dashboard: Selected most recent agent:', primaryAgent.domain, 'Assistant ID:', primaryAgent.vapi_assistant_id);
-            }
-          } else {
-            console.log('Dashboard: No onboarding domain found, selected most recent agent:', primaryAgent.domain, 'Assistant ID:', primaryAgent.vapi_assistant_id);
-          }
-        } catch (importError) {
-          console.warn('Dashboard: Could not import onboarding store, using most recent agent:', primaryAgent.domain);
-        }
+        console.log('✅ Dashboard: Found agents:', data.length);
+        const agent = data[0];
         
         setSettings({
-          agentId: primaryAgent.agent_id, // Use the correct agent_id field
-          assistantId: primaryAgent.vapi_assistant_id, // Use the correct vapi_assistant_id field
-          domain: primaryAgent.domain || '',
-          voicePreference: primaryAgent.voice_preference || 'sarah',
-          firstMessage: primaryAgent.first_message || 'Hi! How can I help you today?',
-          voiceTone: primaryAgent.voice_tone || 'professional',
-          customization: {
-            color: primaryAgent.customization?.color || '#cf57ff',
-            position: primaryAgent.customization?.position || 'bottom-right',
-            theme: primaryAgent.customization?.theme || 'light'
-          },
-          plan: primaryAgent.plan || 'starter'
+          agentId: agent.agent_id,
+          assistantId: agent.vapi_assistant_id,
+          domain: agent.domain,
+          voicePreference: agent.voice_preference,
+          firstMessage: agent.first_message,
+          voiceTone: agent.voice_tone,
+          plan: agent.plan || 'basic',
+          widgetCode: agent.widget_code,
+          scraped_content: agent.scraped_content,
+          customer_name: agent.customer_name,
+          customer_email: agent.customer_email
         });
         
-        console.log('Dashboard: Loaded agent settings for:', primaryAgent.domain);
+        console.log('✅ Dashboard: Agent settings loaded successfully');
         
-        // NOW it's safe to clear onboarding data - we successfully loaded an agent
-        console.log('Dashboard: Successfully loaded agent, clearing onboarding data...');
+        // Clear onboarding data now that we have agent data
         try {
           const { useOnboardingStore } = await import('../store/onboardingStore');
           const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
           clearAfterDashboardNavigation();
-          console.log('Dashboard: Onboarding data cleared successfully');
+          console.log('✅ Dashboard: Onboarding data cleared successfully');
         } catch (clearError) {
-          console.warn('Dashboard: Failed to clear onboarding data:', clearError);
+          console.warn('⚠️ Dashboard: Failed to clear onboarding data:', clearError);
         }
         
       } else {
-        console.log('Dashboard: No active agents found for user');
-        // Don't clear onboarding data if no agents found - user might need it for recovery
+        console.log('⚠️ Dashboard: No agents found for user');
+        setSettings(null);
       }
-    } catch (error) {
-      console.error('Error loading agent settings:', error);
+      
+    } catch (error: any) {
+      console.error('🚨 Dashboard: Error loading agents:', error);
+      setLoadingError(`Failed to load agent: ${error.message}`);
+      setSettings(null);
     } finally {
       setIsLoading(false);
+      console.log('🔍 Dashboard: Loading complete');
     }
   };
 
@@ -312,14 +319,14 @@ export default function Dashboard() {
     
     return `<vapi-widget 
   mode="voice" 
-  theme="${settings.customization.theme}" 
-  base-color="#ffffff" 
-  accent-color="${settings.customization.color}" 
-  button-base-color="${settings.customization.color}" 
+  theme="${settings.customization?.theme || 'modern'}" 
+  base-color="${settings.customization?.color || '#ffffff'}" 
+  accent-color="${settings.customization?.color || '#ffffff'}" 
+  button-base-color="${settings.customization?.color || '#ffffff'}" 
   button-accent-color="#ffffff" 
   radius="large" 
   size="compact" 
-  position="${settings.customization.position}" 
+  position="${settings.customization?.position || 'bottom-right'}" 
   main-label="Talk with ${companyName}" 
   start-button-text="Start" 
   end-button-text="End Call" 
@@ -938,7 +945,7 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
             </label>
             <input
               type="color"
-              value={settings.customization.color}
+              value={settings.customization?.color || '#ffffff'}
               onChange={(e) => updateSetting('customization.color', e.target.value)}
               className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg cursor-pointer"
             />
@@ -949,7 +956,7 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
               Position
             </label>
             <select
-              value={settings.customization.position}
+              value={settings.customization?.position || 'bottom-right'}
               onChange={(e) => updateSetting('customization.position', e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
             >
@@ -965,7 +972,7 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
               Theme
             </label>
             <select
-              value={settings.customization.theme}
+              value={settings.customization?.theme || 'modern'}
               onChange={(e) => updateSetting('customization.theme', e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
             >

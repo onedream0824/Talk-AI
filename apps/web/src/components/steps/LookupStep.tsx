@@ -399,7 +399,7 @@ export default function LookupStep() {
   const handleProceed = () => {
     if (hasConsented && result) {
       nextStep();
-      navigate('/voice-demo');
+      navigate('/voice');
     }
   };
 
