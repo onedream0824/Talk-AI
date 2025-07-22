@@ -781,6 +781,77 @@ function OverviewSection({ settings }: { settings: AgentSettings }) {
 }
 
 function ProfileSection({ user }: { user: any }) {
+  const { session } = useAuth();
+  const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
+  const [company, setCompany] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const handleSave = async () => {
+    if (!user?.id || !session?.access_token) {
+      console.error('No user ID or session token available');
+      return;
+    }
+    
+    console.log('Starting save...', { userId: user.id, fullName, company });
+    setIsSaving(true);
+    setMessage('');
+
+    try {
+      console.log('Making direct HTTP request to user_profiles...');
+      
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify({
+          id: user.id,
+          email: user.email,
+          full_name: fullName.trim() || null,
+          company: company.trim() || null,
+          updated_at: new Date().toISOString()
+        })
+      });
+
+      console.log('HTTP response:', { status: response.status, statusText: response.statusText });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        console.error('HTTP error:', errorData);
+        throw new Error(`HTTP ${response.status}: ${errorData}`);
+      }
+
+      // Handle empty response (successful save often returns empty body)
+      const responseText = await response.text();
+      console.log('Response text:', responseText);
+      
+      let data = null;
+      if (responseText) {
+        try {
+          data = JSON.parse(responseText);
+        } catch (e) {
+          console.log('Non-JSON response, but save likely succeeded');
+        }
+      }
+      
+      console.log('Save successful:', data);
+      
+      setMessage('✅ Profile updated!');
+      setTimeout(() => setMessage(''), 3000);
+    } catch (error: any) {
+      console.error('Save error:', error);
+      setMessage('❌ Save failed: ' + error.message);
+      setTimeout(() => setMessage(''), 5000);
+    } finally {
+      console.log('Save complete, setting isSaving to false');
+      setIsSaving(false);
+    }
+  };
+
   return (
     <div className="max-w-2xl space-y-6">
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
@@ -793,7 +864,8 @@ function ProfileSection({ user }: { user: any }) {
             </label>
             <input
               type="text"
-              defaultValue={user?.user_metadata?.full_name || ''}
+              value={fullName}
+              onChange={(e) => setFullName(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
               placeholder="Enter your full name"
             />
@@ -818,16 +890,32 @@ function ProfileSection({ user }: { user: any }) {
             </label>
             <input
               type="text"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
               placeholder="Enter your company name"
             />
           </div>
         </div>
         
-        <div className="flex justify-end mt-6">
-          <button className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors">
-            Save Changes
+        <div className="flex items-center justify-between mt-6">
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
+            className={`font-medium py-2 px-4 rounded-lg transition-colors ${
+              !isSaving
+                ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                : 'bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed'
+            }`}
+          >
+            {isSaving ? 'Saving...' : 'Save Changes'}
           </button>
+          
+          {message && (
+            <span className={`text-sm ${message.includes('✅') ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+              {message}
+            </span>
+          )}
         </div>
       </div>
     </div>

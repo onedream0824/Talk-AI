@@ -19,26 +19,13 @@ if (!supabaseUrl || !supabaseAnonKey || supabaseUrl.includes('your-project') || 
   console.log('✅ Supabase environment variables loaded successfully');
 }
 
-// Create a single instance to avoid multiple client warnings
-let supabaseInstance: any = null;
-
-const createSupabaseClient = () => {
-  if (supabaseInstance) {
-    return supabaseInstance;
+// Create a single instance - export it directly to prevent multiple instances
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+    storage: window.localStorage,
+    flowType: 'pkce'
   }
-  
-  supabaseInstance = createClient(supabaseUrl, supabaseAnonKey, {
-    auth: {
-      autoRefreshToken: true,
-      persistSession: true,
-      detectSessionInUrl: true,
-      storage: window.localStorage,
-      flowType: 'pkce'
-    }
-  });
-  
-  return supabaseInstance;
-};
-
-// Export singleton instance
-export const supabase = createSupabaseClient(); 
+}); 
