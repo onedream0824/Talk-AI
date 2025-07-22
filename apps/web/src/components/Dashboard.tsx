@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from './AuthProvider';
 import { supabase } from '../lib/supabase'; // Use same instance as AuthProvider
+import VapiWidgetPreview from './VapiWidgetPreview';
 import { 
   Home, 
   Settings, 
@@ -49,7 +50,7 @@ interface AgentSettings {
   language?: string;
 }
 
-type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'settings';
+type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'widget' | 'settings';
 
 interface SidebarItem {
   id: DashboardSection;
@@ -62,6 +63,7 @@ const sidebarItems: SidebarItem[] = [
   { id: 'overview', label: 'Overview', icon: Home, description: 'Dashboard overview and analytics' },
   { id: 'profile', label: 'Profile', icon: User, description: 'Manage your account profile' },
   { id: 'agent', label: 'Voice Agent', icon: Bot, description: 'Configure your AI assistant' },
+  { id: 'widget', label: 'Widget Playground', icon: Palette, description: 'Customize your widget appearance and behavior' },
   { id: 'content', label: 'Content', icon: FileText, description: 'Manage scraped content and knowledge base' },
   { id: 'conversations', label: 'Conversations', icon: MessageCircle, description: 'View conversation history and analytics' },
   { id: 'settings', label: 'Settings', icon: Settings, description: 'Application and security settings' }
@@ -389,12 +391,14 @@ export default function Dashboard() {
         return <OverviewSection settings={settings} />;
       case 'profile':
         return <ProfileSection user={user} />;
-              case 'agent':
-          return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} />;
+      case 'agent':
+        return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} setActiveSection={setActiveSection} />;
       case 'content':
         return <ContentSection />;
       case 'conversations':
         return <ConversationsSection settings={settings} />;
+      case 'widget':
+        return <WidgetSection settings={settings} />;
       case 'settings':
         return <SettingsSection signOut={signOut} />;
       default:
@@ -403,7 +407,7 @@ export default function Dashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
       {/* Mobile sidebar overlay */}
       {sidebarOpen && (
         <div 
@@ -414,8 +418,8 @@ export default function Dashboard() {
 
       {/* Sidebar */}
       <div className={`
-        fixed inset-y-0 left-0 z-50 w-72 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 ease-in-out lg:relative lg:translate-x-0
-        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+        fixed inset-y-0 left-0 w-72 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 ease-in-out z-50
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
       `}>
         <div className="flex flex-col h-full">
           {/* Sidebar Header */}
@@ -459,30 +463,28 @@ export default function Dashboard() {
                   key={item.id}
                   onClick={() => {
                     setActiveSection(item.id);
-                    setSidebarOpen(false);
+                    setSidebarOpen(false); // Close mobile sidebar when navigating
                   }}
-                  className={`
-                    w-full flex items-center px-4 py-3 text-left rounded-lg transition-all duration-200 group
-                    ${isActive 
-                      ? 'bg-gradient-to-r from-purple-500 to-indigo-500 text-white shadow-lg' 
+                  className={`w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left ${
+                    isActive
+                      ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 font-medium'
                       : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
-                    }
-                  `}
+                  }`}
                 >
-                  <Icon className={`w-5 h-5 mr-3 ${isActive ? 'text-white' : 'text-gray-500 dark:text-gray-400'}`} />
-                  <div className="flex-1">
-                    <div className="font-medium">{item.label}</div>
-                    <div className={`text-xs ${isActive ? 'text-purple-100' : 'text-gray-500 dark:text-gray-400'}`}>
+                  <Icon className="w-5 h-5 mr-3 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <span className="block font-medium">{item.label}</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">
                       {item.description}
-                    </div>
+                    </span>
                   </div>
-                  {isActive && <ChevronRight className="w-4 h-4 text-white" />}
+                  {isActive && <ChevronRight className="w-4 h-4 flex-shrink-0" />}
                 </button>
               );
             })}
           </nav>
 
-          {/* Sidebar Footer */}
+          {/* Sign Out */}
           <div className="p-4 border-t border-gray-200 dark:border-gray-700">
             <button
               onClick={signOut}
@@ -496,7 +498,7 @@ export default function Dashboard() {
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="lg:ml-72">
         {/* Top Bar */}
         <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between px-6 py-4">
@@ -508,21 +510,23 @@ export default function Dashboard() {
                 <Menu className="w-5 h-5" />
               </button>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 capitalize">
-                {activeSection === 'agent' ? 'Voice Agent' : activeSection}
+                {activeSection === 'agent' ? 'Voice Agent' : 
+                 activeSection === 'widget' ? 'Widget Playground' : 
+                 activeSection}
               </h2>
             </div>
             
             {/* Save Message */}
             {saveMessage && (
-              <div className="px-4 py-2 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg">
-                <p className="text-green-800 dark:text-green-300 text-sm font-medium">{saveMessage}</p>
+              <div className="bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 px-4 py-2 rounded-lg text-sm">
+                {saveMessage}
               </div>
             )}
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto">
+        <main className="overflow-y-auto">
           <div className="p-6">
             {renderSectionContent()}
           </div>
@@ -830,11 +834,12 @@ function ProfileSection({ user }: { user: any }) {
   );
 }
 
-function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
+function AgentSection({ settings, updateSetting, saveSettings, isSaving, setActiveSection }: {
   settings: AgentSettings;
   updateSetting: (key: string, value: any) => void;
   saveSettings: () => void;
   isSaving: boolean;
+  setActiveSection: React.Dispatch<React.SetStateAction<DashboardSection>>;
 }) {
   const [speechRate, setSpeechRate] = useState(settings.speechRate || 'normal');
   const [language, setLanguage] = useState(settings.language || 'en-US');
@@ -1057,9 +1062,17 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
 
       {/* Widget Customization */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-6">
-          <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Customization</h3>
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center">
+            <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Customization</h3>
+          </div>
+          <button
+            onClick={() => setActiveSection('widget')}
+            className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+          >
+            Customize Widget
+          </button>
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -1094,6 +1107,26 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
                 <option value="dark">Dark</option>
                 <option value="minimal">Minimal</option>
               </select>
+            </div>
+
+            {/* Advanced Customization Note */}
+            <div className="bg-purple-50 dark:bg-purple-900/20 rounded-lg p-4 border border-purple-200 dark:border-purple-800">
+              <div className="flex items-start">
+                <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3 mt-0.5" />
+                <div>
+                  <h4 className="font-medium text-purple-900 dark:text-purple-100 mb-1">Advanced Customization Available</h4>
+                  <p className="text-sm text-purple-800 dark:text-purple-200">
+                    Click "Customize Widget" above to access comprehensive settings including:
+                  </p>
+                  <ul className="text-xs text-purple-700 dark:text-purple-300 mt-2 space-y-1">
+                    <li>• Custom colors (base, accent, button colors)</li>
+                    <li>• Widget size and border radius</li>
+                    <li>• Custom labels and button text</li>
+                    <li>• Consent and transcript settings</li>
+                    <li>• Live preview with real VAPI widget</li>
+                  </ul>
+                </div>
+              </div>
             </div>
 
             {/* Widget Preview Simulation */}
@@ -1193,6 +1226,25 @@ function AgentSection({ settings, updateSetting, saveSettings, isSaving }: {
             'Save Changes'
           )}
         </button>
+      </div>
+
+      {/* Widget Playground Reference */}
+      <div className="bg-purple-50 dark:bg-purple-900/20 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
+        <div className="flex items-start">
+          <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3 mt-0.5" />
+          <div>
+            <h4 className="font-medium text-purple-900 dark:text-purple-100 mb-2">Widget Customization Available</h4>
+            <p className="text-sm text-purple-800 dark:text-purple-200 mb-3">
+              Visit the <strong>Widget Playground</strong> section to customize your widget's appearance, behavior, and generate embed code.
+            </p>
+            <button
+              onClick={() => setActiveSection('widget')}
+              className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors text-sm"
+            >
+              Go to Widget Playground →
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -1776,6 +1828,423 @@ function SettingsSection({ signOut }: {
             <LogOut className="w-4 h-4 mr-2" />
             <span className="font-medium">Sign Out</span>
           </button>
+        </div>
+      </div>
+    </div>
+  );
+} 
+
+function WidgetSection({ settings }: { settings: AgentSettings }) {
+  // Widget settings state
+  const [widgetSettings, setWidgetSettings] = useState({
+    mode: 'voice',
+    theme: 'light',
+    baseColor: '#ffffff',
+    accentColor: '#7e04ad',
+    buttonBaseColor: '#000000',
+    buttonAccentColor: '#ffffff',
+    position: 'bottom-right',
+    radius: 'large',
+    size: 'compact',
+    mainLabel: '',
+    startButtonText: 'Start',
+    endButtonText: 'End Call',
+    termsContent: ''
+  });
+
+  // Initialize widget settings from existing settings
+  useEffect(() => {
+    if (settings) {
+      const companyName = settings.domain ? 
+        settings.domain.replace(/^www\./, '').replace(/\.(com|org|net|io|co|ai)$/, '') : 
+        'AI Assistant';
+      
+      setWidgetSettings(prev => ({
+        ...prev,
+        mainLabel: `Talk with ${companyName}`,
+        theme: settings.customization?.theme || 'light',
+        position: settings.customization?.position || 'bottom-right'
+      }));
+    }
+  }, [settings]);
+
+  const updateWidgetSetting = (key: string, value: any) => {
+    setWidgetSettings(prev => ({
+      ...prev,
+      [key]: value
+    }));
+  };
+
+  // Generate widget code
+  const generateWidgetCode = () => {
+    const publicKey = import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f';
+    
+    return `<vapi-widget 
+  mode="${widgetSettings.mode}" 
+  theme="${widgetSettings.theme}" 
+  base-color="${widgetSettings.baseColor}" 
+  accent-color="${widgetSettings.accentColor}" 
+  button-base-color="${widgetSettings.buttonBaseColor}" 
+  button-accent-color="${widgetSettings.buttonAccentColor}" 
+  radius="${widgetSettings.radius}" 
+  size="${widgetSettings.size}" 
+  position="${widgetSettings.position}" 
+  main-label="${widgetSettings.mainLabel}" 
+  start-button-text="${widgetSettings.startButtonText}" 
+  end-button-text="${widgetSettings.endButtonText}" 
+  require-consent="true" 
+  local-storage-key="talkai_widget_consent" 
+  show-transcript="true" 
+  public-key="${publicKey}" 
+  assistant-id="${settings?.assistantId || ''}">
+</vapi-widget>
+<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
+  };
+
+  const copyWidgetCode = async () => {
+    try {
+      await navigator.clipboard.writeText(generateWidgetCode());
+      console.log('Widget code copied to clipboard!');
+    } catch (error) {
+      console.error('Failed to copy:', error);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Live Widget Preview & Controls */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        {/* Widget Info */}
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center mb-4">
+            <Play className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Live Widget Preview</h3>
+          </div>
+          
+          {settings?.assistantId ? (
+            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+              <div className="flex items-start">
+                <div className="w-4 h-4 bg-blue-600 rounded-full mr-3 mt-0.5"></div>
+                <div>
+                  <h4 className="font-medium text-blue-800 dark:text-blue-200 mb-1">Widget Active</h4>
+                  <p className="text-sm text-blue-700 dark:text-blue-300">
+                    Your widget is now live on this page in the <strong>{widgetSettings.position}</strong> position. 
+                    Customize the settings below to see real-time changes!
+                  </p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-gray-50 dark:bg-gray-900/50 rounded-lg p-6 text-center">
+              <Bot className="w-12 h-12 mx-auto mb-3 text-gray-400" />
+              <h4 className="font-medium text-gray-700 dark:text-gray-300 mb-2">No Assistant Configured</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Configure your Voice Agent first to see the live widget
+              </p>
+            </div>
+          )}
+
+          {/* Render the actual widget */}
+          {settings?.assistantId && (
+            <VapiWidgetPreview 
+              settings={{
+                ...widgetSettings,
+                publicKey: import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f',
+                assistantId: settings.assistantId,
+                requireConsent: true,
+                localStorageKey: 'talkai_widget_consent',
+                showTranscript: true
+              }}
+            />
+          )}
+        </div>
+
+        {/* Mode Selection */}
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center mb-6">
+            <Volume2 className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Mode</h3>
+          </div>
+          
+          <div className="grid grid-cols-2 gap-4">
+            <button
+              onClick={() => updateWidgetSetting('mode', 'voice')}
+              className={`p-4 rounded-lg border-2 transition-colors ${
+                widgetSettings.mode === 'voice'
+                  ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
+                  : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
+              }`}
+            >
+              <div className="text-center">
+                <Volume2 className="w-8 h-8 mx-auto mb-2 text-purple-600 dark:text-purple-400" />
+                <div className="font-medium text-gray-900 dark:text-gray-100">Voice</div>
+                <div className="text-sm text-gray-500 dark:text-gray-400">Audio conversations</div>
+              </div>
+            </button>
+            
+            <button
+              onClick={() => updateWidgetSetting('mode', 'text')}
+              className={`p-4 rounded-lg border-2 transition-colors ${
+                widgetSettings.mode === 'text'
+                  ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
+                  : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
+              }`}
+            >
+              <div className="text-center">
+                <MessageCircle className="w-8 h-8 mx-auto mb-2 text-purple-600 dark:text-purple-400" />
+                <div className="font-medium text-gray-900 dark:text-gray-100">Text</div>
+                <div className="text-sm text-gray-500 dark:text-gray-400">Text-based chat</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Widget Embed Code */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Code className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Embed Code</h3>
+        </div>
+        
+        <div className="bg-gray-900 rounded-lg p-4 h-32 overflow-y-auto mb-4">
+          <code className="text-green-400 text-xs font-mono whitespace-pre-wrap break-all">
+            {generateWidgetCode()}
+          </code>
+        </div>
+        
+        <div className="flex space-x-2">
+          <button
+            onClick={copyWidgetCode}
+            className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+          >
+            📋 Copy Code
+          </button>
+          <button
+            onClick={() => {
+              const blob = new Blob([generateWidgetCode()], { type: 'text/html' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'talkai-widget.html';
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
+          >
+            ⬇ Download
+          </button>
+        </div>
+      </div>
+
+      {/* Appearance */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Appearance</h3>
+        </div>
+        
+        <div className="space-y-4">
+          {/* Theme */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Theme
+            </label>
+            <select
+              value={widgetSettings.theme}
+              onChange={(e) => updateWidgetSetting('theme', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+              <option value="modern">Modern</option>
+            </select>
+          </div>
+
+          {/* Colors */}
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Base Color
+              </label>
+              <input
+                type="color"
+                value={widgetSettings.baseColor}
+                onChange={(e) => updateWidgetSetting('baseColor', e.target.value)}
+                className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Accent Color
+              </label>
+              <input
+                type="color"
+                value={widgetSettings.accentColor}
+                onChange={(e) => updateWidgetSetting('accentColor', e.target.value)}
+                className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Button Base Color
+              </label>
+              <input
+                type="color"
+                value={widgetSettings.buttonBaseColor}
+                onChange={(e) => updateWidgetSetting('buttonBaseColor', e.target.value)}
+                className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Button Accent Color
+              </label>
+              <input
+                type="color"
+                value={widgetSettings.buttonAccentColor}
+                onChange={(e) => updateWidgetSetting('buttonAccentColor', e.target.value)}
+                className="w-full h-10 border border-gray-300 dark:border-gray-600 rounded-lg"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Layout */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Layout</h3>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Position
+            </label>
+            <select
+              value={widgetSettings.position}
+              onChange={(e) => updateWidgetSetting('position', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="bottom-right">Bottom Right</option>
+              <option value="bottom-left">Bottom Left</option>
+              <option value="top-right">Top Right</option>
+              <option value="top-left">Top Left</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Radius
+            </label>
+            <select
+              value={widgetSettings.radius}
+              onChange={(e) => updateWidgetSetting('radius', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="none">None</option>
+              <option value="small">Small</option>
+              <option value="medium">Medium</option>
+              <option value="large">Large</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Size
+            </label>
+            <select
+              value={widgetSettings.size}
+              onChange={(e) => updateWidgetSetting('size', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="tiny">Tiny</option>
+              <option value="compact">Compact</option>
+              <option value="full">Full</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Text and Labels */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Text and Labels</h3>
+        </div>
+        
+        <div className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Main Label
+            </label>
+            <input
+              type="text"
+              value={widgetSettings.mainLabel}
+              onChange={(e) => updateWidgetSetting('mainLabel', e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              placeholder="Talk with AI Assistant"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Start Button Text
+              </label>
+              <input
+                type="text"
+                value={widgetSettings.startButtonText}
+                onChange={(e) => updateWidgetSetting('startButtonText', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                placeholder="Start"
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                End Button Text <span className="text-gray-400 text-xs">(optional)</span>
+              </label>
+              <input
+                type="text"
+                value={widgetSettings.endButtonText}
+                onChange={(e) => updateWidgetSetting('endButtonText', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                placeholder="End Call"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Legal and Consent */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Legal and Consent</h3>
+        </div>
+        
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            Terms Content
+          </label>
+          <textarea
+            value={widgetSettings.termsContent}
+            onChange={(e) => updateWidgetSetting('termsContent', e.target.value)}
+            rows={4}
+            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            placeholder="Enter terms and conditions or consent text that users will see..."
+          />
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            This text will be shown to users when consent is required
+          </p>
         </div>
       </div>
     </div>
