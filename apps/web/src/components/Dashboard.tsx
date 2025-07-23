@@ -784,6 +784,9 @@ function ProfileSection({ user }: { user: any }) {
   const { session } = useAuth();
   const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
   const [company, setCompany] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [timezone, setTimezone] = useState('UTC');
+  const [language, setLanguage] = useState('en');
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -853,11 +856,15 @@ function ProfileSection({ user }: { user: any }) {
   };
 
   return (
-    <div className="max-w-2xl space-y-6">
+    <div className="w-full space-y-6">
+      {/* Personal Information */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Profile Information</h3>
+        <div className="flex items-center mb-6">
+          <User className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Personal Information</h3>
+        </div>
         
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
               Full Name
@@ -868,6 +875,19 @@ function ProfileSection({ user }: { user: any }) {
               onChange={(e) => setFullName(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
               placeholder="Enter your full name"
+            />
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Company (Optional)
+            </label>
+            <input
+              type="text"
+              value={company}
+              onChange={(e) => setCompany(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              placeholder="Enter your company name"
             />
           </div>
           
@@ -886,14 +906,14 @@ function ProfileSection({ user }: { user: any }) {
           
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Company (Optional)
+              Phone Number (Optional)
             </label>
             <input
-              type="text"
-              value={company}
-              onChange={(e) => setCompany(e.target.value)}
+              type="tel"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
               className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-              placeholder="Enter your company name"
+              placeholder="+1 (555) 123-4567"
             />
           </div>
         </div>
@@ -916,6 +936,147 @@ function ProfileSection({ user }: { user: any }) {
               {message}
             </span>
           )}
+        </div>
+      </div>
+
+      {/* Profile Photo */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Profile Photo</h3>
+        
+        <div className="flex items-center space-x-6">
+          <div className="w-20 h-20 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center text-white font-semibold text-2xl">
+            {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
+          </div>
+          <div>
+            <button className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors">
+              Upload Photo
+            </button>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">JPG, PNG up to 2MB</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Preferences */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Preferences</h3>
+        
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Timezone
+            </label>
+            <select
+              value={timezone}
+              onChange={(e) => setTimezone(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="UTC">UTC</option>
+              <option value="America/New_York">Eastern Time</option>
+              <option value="America/Los_Angeles">Pacific Time</option>
+              <option value="Europe/London">London</option>
+              <option value="Europe/Paris">Paris</option>
+              <option value="Asia/Tokyo">Tokyo</option>
+              <option value="Australia/Sydney">Sydney</option>
+            </select>
+          </div>
+          
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Language
+            </label>
+            <select
+              value={language}
+              onChange={(e) => setLanguage(e.target.value)}
+              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+            >
+              <option value="en">English</option>
+              <option value="es">Español</option>
+              <option value="fr">Français</option>
+              <option value="de">Deutsch</option>
+              <option value="it">Italiano</option>
+              <option value="pt">Português</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+              <option value="zh">中文</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {/* Security */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Security</h3>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Change Password</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Update your account password</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              Change
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Two-Factor Authentication</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Add an extra layer of security to your account</p>
+            </div>
+            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+              Enable
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Login History</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">View recent login activity</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              View
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Active Sessions</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Manage devices and sessions</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              Manage
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Danger Zone */}
+      <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-6">
+        <h3 className="text-lg font-semibold text-red-800 dark:text-red-300 mb-4">Danger Zone</h3>
+        
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-red-800 dark:text-red-300">Export Account Data</h4>
+              <p className="text-sm text-red-600 dark:text-red-400">Download all your data</p>
+            </div>
+            <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors">
+              Export
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-red-800 dark:text-red-300">Delete Account</h4>
+              <p className="text-sm text-red-600 dark:text-red-400">Permanently delete your account and all data</p>
+            </div>
+            <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors">
+              Delete
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1714,34 +1875,339 @@ function ConversationsSection({ settings }: { settings: AgentSettings }) {
 function SettingsSection({ signOut }: {
   signOut: () => void;
 }) {
+  const [darkMode, setDarkMode] = useState(false);
+  const [emailNotifications, setEmailNotifications] = useState(true);
+  const [smsNotifications, setSmsNotifications] = useState(false);
+
   return (
-    <div className="space-y-6">
-      {/* Security Settings */}
+    <div className="w-full space-y-6">
+      {/* Plan & Billing */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center mb-6">
-          <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Security Settings</h3>
+          <Star className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Plan & Billing</h3>
         </div>
         
         <div className="space-y-4">
+          <div className="flex items-center justify-between p-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-200 dark:border-purple-800">
+            <div>
+              <h4 className="font-medium text-purple-800 dark:text-purple-300">Pro Plan</h4>
+              <p className="text-sm text-purple-600 dark:text-purple-400">$29/month • 10,000 minutes included</p>
+            </div>
+            <div className="text-right">
+              <p className="text-sm text-purple-600 dark:text-purple-400">Next billing: Jan 22, 2025</p>
+              <button className="text-sm text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300">
+                Manage Plan
+              </button>
+            </div>
+          </div>
+          
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Two-Factor Authentication</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Add an extra layer of security to your account</p>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Upgrade Plan</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Upgrade to Enterprise for advanced features</p>
             </div>
             <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
-              Enable
+              Upgrade
             </button>
           </div>
           
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">API Access</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Manage API keys and access tokens</p>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Payment Method</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">•••• •••• •••• 4242 (Visa)</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              Update
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Invoices</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">View and download your billing history</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              View All
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Team & Access */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <User className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Team & Access</h3>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Team Members</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">1 of 5 seats used</p>
+            </div>
+            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+              Invite Users
+            </button>
+          </div>
+          
+          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-full bg-purple-500 flex items-center justify-center text-white text-sm font-medium">
+                  J
+                </div>
+                <div>
+                  <p className="font-medium text-gray-900 dark:text-gray-100">Jonas Massie</p>
+                  <p className="text-sm text-gray-500 dark:text-gray-400">jonasmassie@esplanade.ai • Owner</p>
+                </div>
+              </div>
+              <select className="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+                <option>Owner</option>
+                <option>Admin</option>
+                <option>Member</option>
+              </select>
+            </div>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Role Management</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Configure permissions for team members</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              Configure
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Security & API */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Shield className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Security & API</h3>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">API Keys</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Manage API access for integrations</p>
+            </div>
+            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+              Manage Keys
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Webhooks</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Configure webhook endpoints for events</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              Configure
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Access Logs</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">View account access and activity logs</p>
+            </div>
+            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+              View Logs
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Session Management</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Manage active devices and sessions</p>
             </div>
             <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
               Manage
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* App Preferences */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Settings className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">App Preferences</h3>
+        </div>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Default Assistant</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Choose your default voice assistant</p>
+            </div>
+            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option>Sarah (Professional)</option>
+              <option>James (Friendly)</option>
+              <option>Emma (Warm)</option>
+            </select>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Default Language</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Default language for new assistants</p>
+            </div>
+            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option>English (US)</option>
+              <option>English (UK)</option>
+              <option>Spanish</option>
+              <option>French</option>
+              <option>German</option>
+            </select>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Speech Rate</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Default speech rate for assistants</p>
+            </div>
+            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option>Slow</option>
+              <option>Normal</option>
+              <option>Fast</option>
+            </select>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Dark Mode</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Toggle dark/light theme</p>
+            </div>
+            <button
+              onClick={() => setDarkMode(!darkMode)}
+              className={`relative w-12 h-6 rounded-full transition-colors ${
+                darkMode ? 'bg-purple-600' : 'bg-gray-300'
+              }`}
+            >
+              <div
+                className={`absolute w-5 h-5 bg-white rounded-full top-0.5 transition-transform ${
+                  darkMode ? 'translate-x-6' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Notifications */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Notifications</h3>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Email Notifications</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Receive updates via email</p>
+            </div>
+            <button
+              onClick={() => setEmailNotifications(!emailNotifications)}
+              className={`relative w-12 h-6 rounded-full transition-colors ${
+                emailNotifications ? 'bg-purple-600' : 'bg-gray-300'
+              }`}
+            >
+              <div
+                className={`absolute w-5 h-5 bg-white rounded-full top-0.5 transition-transform ${
+                  emailNotifications ? 'translate-x-6' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">SMS Notifications</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Receive alerts via SMS</p>
+            </div>
+            <button
+              onClick={() => setSmsNotifications(!smsNotifications)}
+              className={`relative w-12 h-6 rounded-full transition-colors ${
+                smsNotifications ? 'bg-purple-600' : 'bg-gray-300'
+              }`}
+            >
+              <div
+                className={`absolute w-5 h-5 bg-white rounded-full top-0.5 transition-transform ${
+                  smsNotifications ? 'translate-x-6' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+          </div>
+          
+          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+            <h5 className="font-medium text-gray-900 dark:text-gray-100 mb-3">Email Preferences</h5>
+            <div className="space-y-2">
+              <label className="flex items-center">
+                <input type="checkbox" defaultChecked className="rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
+                <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Account updates</span>
+              </label>
+              <label className="flex items-center">
+                <input type="checkbox" defaultChecked className="rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
+                <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Usage alerts</span>
+              </label>
+              <label className="flex items-center">
+                <input type="checkbox" className="rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
+                <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Marketing emails</span>
+              </label>
+              <label className="flex items-center">
+                <input type="checkbox" defaultChecked className="rounded border-gray-300 text-purple-600 focus:ring-purple-500" />
+                <span className="ml-2 text-sm text-gray-700 dark:text-gray-300">Security alerts</span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Data & Privacy */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Data & Privacy</h3>
+        
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Export Data</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Download all your account data</p>
+            </div>
+            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+              Export
+            </button>
+          </div>
+          
+          <div className="flex items-center justify-between">
+            <div>
+              <h4 className="font-medium text-gray-900 dark:text-gray-100">Data Retention</h4>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Configure how long data is stored</p>
+            </div>
+            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
+              <option>30 days</option>
+              <option>90 days</option>
+              <option>1 year</option>
+              <option>Forever</option>
+            </select>
+          </div>
+          
+          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+            <h5 className="font-medium text-blue-800 dark:text-blue-300 mb-2">Privacy & Terms</h5>
+            <div className="space-y-2">
+              <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+                Privacy Policy
+              </a>
+              <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+                Terms of Service
+              </a>
+              <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+                Data Processing Agreement
+              </a>
+            </div>
           </div>
         </div>
       </div>
@@ -1751,16 +2217,6 @@ function SettingsSection({ signOut }: {
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Account Actions</h3>
         
         <div className="space-y-4">
-          <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Export Data</span>
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          </button>
-          
-          <button className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors">
-            <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Download Reports</span>
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          </button>
-          
           <button
             onClick={signOut}
             className="w-full flex items-center justify-center p-3 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/30 text-red-600 dark:text-red-400 rounded-lg transition-colors"
@@ -1772,7 +2228,7 @@ function SettingsSection({ signOut }: {
       </div>
     </div>
   );
-} 
+}
 
 function WidgetSection({ settings }: { settings: AgentSettings }) {
   // Widget settings state
@@ -1958,7 +2414,7 @@ function WidgetSection({ settings }: { settings: AgentSettings }) {
             onClick={copyWidgetCode}
             className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
           >
-            📋 Copy Code
+            Copy Code
           </button>
           <button
             onClick={() => {
