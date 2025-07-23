@@ -786,7 +786,6 @@ function ProfileSection({ user }: { user: any }) {
   const [company, setCompany] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [timezone, setTimezone] = useState('UTC');
-  const [language, setLanguage] = useState('en');
   const [isSaving, setIsSaving] = useState(false);
   const [message, setMessage] = useState('');
 
@@ -816,6 +815,8 @@ function ProfileSection({ user }: { user: any }) {
           email: user.email,
           full_name: fullName.trim() || null,
           company: company.trim() || null,
+          phone_number: phoneNumber.trim() || null,
+          timezone: timezone,
           updated_at: new Date().toISOString()
         })
       });
@@ -980,26 +981,7 @@ function ProfileSection({ user }: { user: any }) {
             </select>
           </div>
           
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Language
-            </label>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            >
-              <option value="en">English</option>
-              <option value="es">Español</option>
-              <option value="fr">Français</option>
-              <option value="de">Deutsch</option>
-              <option value="it">Italiano</option>
-              <option value="pt">Português</option>
-              <option value="ja">日本語</option>
-              <option value="ko">한국어</option>
-              <option value="zh">中文</option>
-            </select>
-          </div>
+
         </div>
       </div>
 
@@ -2043,44 +2025,6 @@ function SettingsSection({ signOut }: {
         <div className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Default Assistant</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Choose your default voice assistant</p>
-            </div>
-            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option>Sarah (Professional)</option>
-              <option>James (Friendly)</option>
-              <option>Emma (Warm)</option>
-            </select>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Default Language</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Default language for new assistants</p>
-            </div>
-            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option>English (US)</option>
-              <option>English (UK)</option>
-              <option>Spanish</option>
-              <option>French</option>
-              <option>German</option>
-            </select>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Speech Rate</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Default speech rate for assistants</p>
-            </div>
-            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option>Slow</option>
-              <option>Normal</option>
-              <option>Fast</option>
-            </select>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
               <h4 className="font-medium text-gray-900 dark:text-gray-100">Dark Mode</h4>
               <p className="text-sm text-gray-500 dark:text-gray-400">Toggle dark/light theme</p>
             </div>
@@ -2097,14 +2041,7 @@ function SettingsSection({ signOut }: {
               />
             </button>
           </div>
-        </div>
-      </div>
-
-      {/* Notifications */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Notifications</h3>
-        
-        <div className="space-y-4">
+          
           <div className="flex items-center justify-between">
             <div>
               <h4 className="font-medium text-gray-900 dark:text-gray-100">Email Notifications</h4>
@@ -2171,43 +2108,18 @@ function SettingsSection({ signOut }: {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Data & Privacy</h3>
         
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Export Data</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Download all your account data</p>
-            </div>
-            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
-              Export
-            </button>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Data Retention</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Configure how long data is stored</p>
-            </div>
-            <select className="px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-              <option>30 days</option>
-              <option>90 days</option>
-              <option>1 year</option>
-              <option>Forever</option>
-            </select>
-          </div>
-          
-          <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-            <h5 className="font-medium text-blue-800 dark:text-blue-300 mb-2">Privacy & Terms</h5>
-            <div className="space-y-2">
-              <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
-                Privacy Policy
-              </a>
-              <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
-                Terms of Service
-              </a>
-              <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
-                Data Processing Agreement
-              </a>
-            </div>
+        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+          <h5 className="font-medium text-blue-800 dark:text-blue-300 mb-2">Privacy & Terms</h5>
+          <div className="space-y-2">
+            <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+              Privacy Policy
+            </a>
+            <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+              Terms of Service
+            </a>
+            <a href="#" className="block text-sm text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300">
+              Data Processing Agreement
+            </a>
           </div>
         </div>
       </div>
@@ -2396,7 +2308,7 @@ function WidgetSection({ settings }: { settings: AgentSettings }) {
         </div>
       </div>
 
-      {/* Widget Embed Code */}
+      {/*   bed Code */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center mb-6">
           <Code className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
