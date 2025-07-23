@@ -29,11 +29,18 @@ COMMENT ON FUNCTION public.handle_new_user() IS 'Creates user profile on signup 
 
 -- Add RLS policies for the new fields
 -- Users can only read/update their own profile
-CREATE POLICY IF NOT EXISTS "Users can view own profile" ON user_profiles
+
+-- Drop existing policies if they exist and recreate them
+DROP POLICY IF EXISTS "Users can view own profile" ON user_profiles;
+DROP POLICY IF EXISTS "Users can update own profile" ON user_profiles;
+DROP POLICY IF EXISTS "Users can insert own profile" ON user_profiles;
+
+-- Create policies
+CREATE POLICY "Users can view own profile" ON user_profiles
   FOR SELECT USING (auth.uid() = id);
 
-CREATE POLICY IF NOT EXISTS "Users can update own profile" ON user_profiles
+CREATE POLICY "Users can update own profile" ON user_profiles
   FOR UPDATE USING (auth.uid() = id);
 
-CREATE POLICY IF NOT EXISTS "Users can insert own profile" ON user_profiles
+CREATE POLICY "Users can insert own profile" ON user_profiles
   FOR INSERT WITH CHECK (auth.uid() = id); 
