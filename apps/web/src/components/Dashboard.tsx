@@ -79,10 +79,12 @@ export default function Dashboard() {
   const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState(''); // Moved from ProfileSection
 
   useEffect(() => {
     if (user && session) {
       loadAgentSettings();
+      loadUserAvatar();
     } else {
       setIsLoading(false);
     }
@@ -232,6 +234,33 @@ export default function Dashboard() {
     } finally {
       setIsLoading(false);
       console.log('🔍 Dashboard: Loading complete');
+    }
+  };
+
+  const loadUserAvatar = async () => {
+    if (!user?.id || !session?.access_token) return;
+
+    try {
+      console.log('Loading user avatar for:', user.id);
+      
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=avatar_url`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.length > 0 && data[0].avatar_url) {
+          console.log('Setting avatar URL:', data[0].avatar_url);
+          setAvatarUrl(data[0].avatar_url);
+        }
+      }
+    } catch (error) {
+      console.warn('Failed to load user avatar:', error);
     }
   };
 
@@ -390,7 +419,7 @@ export default function Dashboard() {
       case 'overview':
         return <OverviewSection settings={settings} />;
       case 'profile':
-        return <ProfileSection user={user} />;
+        return <ProfileSection user={user} avatarUrl={avatarUrl} setAvatarUrl={setAvatarUrl} />;
       case 'agent':
         return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} setActiveSection={setActiveSection} />;
       case 'content':
@@ -438,8 +467,18 @@ export default function Dashboard() {
           {/* User Info */}
           <div className="p-6 border-b border-gray-200 dark:border-gray-700">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center text-white font-semibold">
-                {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
+              <div className="w-10 h-10 rounded-full overflow-hidden bg-white dark:bg-gray-700 border-2 border-gray-200 dark:border-gray-600 flex items-center justify-center text-gray-600 dark:text-gray-300 font-semibold">
+                {avatarUrl ? (
+                  <img 
+                    src={avatarUrl} 
+                    alt="Profile" 
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span>
+                    {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
+                  </span>
+                )}
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
@@ -780,12 +819,17 @@ function OverviewSection({ settings }: { settings: AgentSettings }) {
   );
 }
 
-function ProfileSection({ user }: { user: any }) {
+function ProfileSection({ user, avatarUrl, setAvatarUrl }: {
+  user: any;
+  avatarUrl: string;
+  setAvatarUrl: React.Dispatch<React.SetStateAction<string>>;
+}) {
   const { session } = useAuth();
   const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
   const [company, setCompany] = useState('');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [timezone, setTimezone] = useState('UTC');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [message, setMessage] = useState('');
@@ -821,6 +865,7 @@ function ProfileSection({ user }: { user: any }) {
             setCompany(profile.company || '');
             setPhoneNumber(profile.phone_number || '');
             setTimezone(profile.timezone || 'UTC');
+            setAvatarUrl(profile.avatar_url || '');
           } else {
             console.log('No profile data found, using defaults');
             // No profile exists yet, use defaults/metadata
@@ -838,6 +883,177 @@ function ProfileSection({ user }: { user: any }) {
 
     loadProfileData();
   }, [user?.id, session?.access_token]);
+
+  const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png'];
+    if (!allowedTypes.includes(file.type)) {
+      setMessage('❌ Please select a JPG or PNG file');
+      setTimeout(() => setMessage(''), 3000);
+      return;
+    }
+
+    // Validate file size (2MB = 2 * 1024 * 1024 bytes)
+    const maxSize = 2 * 1024 * 1024;
+    if (file.size > maxSize) {
+      setMessage('❌ File size must be less than 2MB');
+      setTimeout(() => setMessage(''), 3000);
+      return;
+    }
+
+    // Check for valid session
+    if (!session?.access_token) {
+      setMessage('❌ Not authenticated. Please sign in again.');
+      setTimeout(() => setMessage(''), 3000);
+      return;
+    }
+
+    setIsUploadingAvatar(true);
+    setMessage('Uploading...');
+
+    try {
+      console.log('=== PHOTO UPLOAD DEBUG START ===');
+      console.log('User ID:', user?.id);
+      console.log('Session exists:', !!session);
+      console.log('Access token exists:', !!session?.access_token);
+      console.log('File details:', { 
+        name: file.name, 
+        size: file.size, 
+        type: file.type 
+      });
+
+      // Generate unique filename
+      const fileExt = file.name.split('.').pop();
+      const fileName = `${user.id}.${fileExt}`;
+      console.log('Generated filename:', fileName);
+
+      console.log('Starting DIRECT HTTP upload to Supabase Storage...');
+      
+      console.log('Making direct HTTP request to storage API...');
+      const uploadUrl = `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/avatars/${fileName}`;
+      console.log('Upload URL:', uploadUrl);
+
+      // Upload via direct HTTP request with timeout
+      const uploadPromise = fetch(uploadUrl, {
+        method: 'PUT', // Changed from POST to PUT to allow overwriting
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': file.type, // Set the actual file content type
+          'x-upsert': 'true' // Supabase header to allow overwriting
+        },
+        body: file // Send file directly, not FormData for PUT
+      });
+
+      console.log('Setting up 15-second timeout...');
+      const timeoutPromise = new Promise((_, reject) => {
+        setTimeout(() => reject(new Error('Upload timeout after 15 seconds')), 15000);
+      });
+
+      console.log('Racing upload vs timeout...');
+      const response = await Promise.race([
+        uploadPromise,
+        timeoutPromise
+      ]) as Response;
+
+      console.log('Upload HTTP response:', {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('Upload failed with response:', errorText);
+        throw new Error(`Upload failed: ${response.status} ${response.statusText}: ${errorText}`);
+      }
+
+      const uploadResult = await response.json();
+      console.log('Upload successful:', uploadResult);
+
+      console.log('Getting public URL...');
+      // Get public URL using Supabase client (this should work fine)
+      const { data: urlData } = supabase.storage
+        .from('avatars')
+        .getPublicUrl(fileName);
+
+      // Add cache-busting timestamp to force browser refresh
+      const timestamp = Date.now();
+      const publicUrl = `${urlData.publicUrl}?t=${timestamp}`;
+      console.log('Public URL generated:', publicUrl);
+
+      // Update avatar URL in state and save to database
+      setAvatarUrl(publicUrl);
+      setMessage('✅ Photo uploaded successfully!');
+      setTimeout(() => setMessage(''), 3000);
+
+      console.log('Saving profile with new avatar URL...');
+      // Auto-save the profile with new avatar URL
+      await saveProfileWithAvatar(publicUrl);
+      console.log('=== PHOTO UPLOAD DEBUG END ===');
+
+    } catch (error: any) {
+      console.error('=== PHOTO UPLOAD ERROR ===');
+      console.error('Error details:', error);
+      console.error('Error message:', error.message);
+      console.error('Error stack:', error.stack);
+      
+      // More specific error messages
+      let userMessage = `❌ Upload failed: ${error.message}`;
+      if (error.message.includes('timeout')) {
+        userMessage = '❌ Upload timed out. Please check your connection and try again.';
+      } else if (error.message.includes('permission') || error.message.includes('policy') || error.message.includes('403')) {
+        userMessage = '❌ Permission denied. Please contact support.';
+      } else if (error.message.includes('413')) {
+        userMessage = '❌ File too large. Please select a file under 2MB.';
+      }
+      
+      setMessage(userMessage);
+      setTimeout(() => setMessage(''), 5000);
+    } finally {
+      setIsUploadingAvatar(false);
+      // Clear the input
+      event.target.value = '';
+    }
+  };
+
+  const saveProfileWithAvatar = async (newAvatarUrl: string) => {
+    if (!user?.id || !session?.access_token) return;
+
+    try {
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Prefer': 'resolution=merge-duplicates'
+        },
+        body: JSON.stringify({
+          id: user.id,
+          email: user.email,
+          full_name: fullName.trim() || null,
+          company: company.trim() || null,
+          phone_number: phoneNumber.trim() || null,
+          timezone: timezone,
+          avatar_url: newAvatarUrl,
+          updated_at: new Date().toISOString()
+        })
+      });
+
+      if (!response.ok) {
+        const errorData = await response.text();
+        throw new Error(`Database update failed: ${response.status}: ${errorData}`);
+      }
+
+      console.log('Profile updated with new avatar URL');
+    } catch (error) {
+      console.error('Error saving profile with avatar:', error);
+    }
+  };
 
   const handleSave = async () => {
     if (!user?.id || !session?.access_token) {
@@ -867,6 +1083,7 @@ function ProfileSection({ user }: { user: any }) {
           company: company.trim() || null,
           phone_number: phoneNumber.trim() || null,
           timezone: timezone,
+          avatar_url: avatarUrl,
           updated_at: new Date().toISOString()
         })
       });
@@ -1004,14 +1221,49 @@ function ProfileSection({ user }: { user: any }) {
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-6">Profile Photo</h3>
             
             <div className="flex items-center space-x-6">
-              <div className="w-20 h-20 rounded-full bg-gradient-to-r from-purple-500 to-indigo-500 flex items-center justify-center text-white font-semibold text-2xl">
-                {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
-              </div>
+              {avatarUrl ? (
+                <img 
+                  src={avatarUrl} 
+                  alt="Profile photo"
+                  className="w-20 h-20 rounded-full object-cover bg-white border-2 border-gray-200 dark:border-gray-600"
+                />
+              ) : (
+                <div className="w-20 h-20 rounded-full bg-white dark:bg-gray-700 border-2 border-gray-200 dark:border-gray-600 flex items-center justify-center text-gray-600 dark:text-gray-300 font-semibold text-2xl">
+                  {fullName?.[0] || user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
+                </div>
+              )}
               <div>
-                <button className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors">
-                  Upload Photo
-                </button>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/jpg,image/png"
+                  onChange={handlePhotoUpload}
+                  className="hidden"
+                  id="avatar-upload"
+                  disabled={isUploadingAvatar}
+                />
+                <label
+                  htmlFor="avatar-upload"
+                  className={`inline-block font-medium py-2 px-4 rounded-lg transition-colors cursor-pointer ${
+                    !isUploadingAvatar
+                      ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                      : 'bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed'
+                  }`}
+                >
+                  {isUploadingAvatar ? 'Uploading...' : 'Upload Photo'}
+                </label>
                 <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">JPG, PNG up to 2MB</p>
+                {avatarUrl && (
+                  <button
+                    onClick={() => {
+                      setAvatarUrl('');
+                      setMessage('✅ Photo removed!');
+                      setTimeout(() => setMessage(''), 3000);
+                    }}
+                    className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 mt-1 block"
+                  >
+                    Remove Photo
+                  </button>
+                )}
               </div>
             </div>
           </div>
