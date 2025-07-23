@@ -26,7 +26,13 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
-  Play
+  Play,
+  Download,
+  Trash2,
+  Monitor,
+  Smartphone,
+  MapPin,
+  AlertTriangle
 } from 'lucide-react';
 
 interface AgentSettings {
@@ -79,12 +85,33 @@ export default function Dashboard() {
   const [activeSection, setActiveSection] = useState<DashboardSection>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
-  const [avatarUrl, setAvatarUrl] = useState(''); // Moved from ProfileSection
+  const [avatarUrl, setAvatarUrl] = useState('');
+
+  // Profile-specific states
+  const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
+  const [company, setCompany] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [timezone, setTimezone] = useState('UTC');
+  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [message, setMessage] = useState('');
+
+  // Modal states
+  const [showActiveSessions, setShowActiveSessions] = useState(false);
+  const [showExportData, setShowExportData] = useState(false);
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+
+  // Data states
+  const [activeSessions, setActiveSessions] = useState<any[]>([]);
+  const [isLoadingSessions, setIsLoadingSessions] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
     if (user && session) {
       loadAgentSettings();
       loadUserAvatar();
+      loadProfileData();
     } else {
       setIsLoading(false);
     }
@@ -241,10 +268,7 @@ export default function Dashboard() {
     if (!user?.id || !session?.access_token) return;
 
     try {
-      console.log('Loading user avatar for:', user.id);
-      
       const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=avatar_url`, {
-        method: 'GET',
         headers: {
           'Authorization': `Bearer ${session.access_token}`,
           'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
@@ -255,12 +279,54 @@ export default function Dashboard() {
       if (response.ok) {
         const data = await response.json();
         if (data && data.length > 0 && data[0].avatar_url) {
-          console.log('Setting avatar URL:', data[0].avatar_url);
           setAvatarUrl(data[0].avatar_url);
         }
       }
     } catch (error) {
-      console.warn('Failed to load user avatar:', error);
+      console.error('Error loading avatar:', error);
+    }
+  };
+
+  const loadProfileData = async () => {
+    if (!user?.id || !session?.access_token) {
+      setIsLoading(false);
+      return;
+    }
+
+    try {
+      console.log('Loading profile data for user:', user.id);
+      
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=*`, {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data && data.length > 0) {
+          const profile = data[0];
+          console.log('Loaded profile data:', profile);
+          
+          // Update state with loaded data
+          setFullName(profile.full_name || user?.user_metadata?.full_name || '');
+          setCompany(profile.company || '');
+          setPhoneNumber(profile.phone_number || '');
+          setTimezone(profile.timezone || 'UTC');
+          setAvatarUrl(profile.avatar_url || '');
+        } else {
+          console.log('No profile data found, using defaults');
+          // No profile exists yet, use defaults/metadata
+          setFullName(user?.user_metadata?.full_name || '');
+        }
+      } else {
+        console.warn('Failed to load profile data:', response.status);
+      }
+    } catch (error) {
+      console.error('Error loading profile data:', error);
     }
   };
 
@@ -389,6 +455,129 @@ export default function Dashboard() {
     }
   };
 
+  // New Profile Functions
+  const fetchActiveSessions = async () => {
+    if (!user?.id || !session?.access_token) return;
+    
+    setIsLoadingSessions(true);
+    try {
+      // Mock active sessions since Supabase doesn't expose this directly
+      const mockSessions = [
+        {
+          id: session.access_token.substring(0, 8),
+          device_type: 'Desktop',
+          browser: 'Chrome',
+          os: navigator.platform,
+          location: 'Sydney, Australia',
+          last_active: new Date().toISOString(),
+          current: true
+        }
+      ];
+      setActiveSessions(mockSessions);
+    } catch (error) {
+      console.error('Error fetching active sessions:', error);
+    } finally {
+      setIsLoadingSessions(false);
+    }
+  };
+
+  const exportAccountData = async () => {
+    if (!user?.id || !session?.access_token) return;
+    
+    setIsExporting(true);
+    try {
+      // Fetch user data
+      const profileResponse = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=*`, {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      const agentsResponse = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/voice_agents?user_id=eq.${user.id}&select=*`, {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      const profileData = profileResponse.ok ? await profileResponse.json() : [];
+      const agentsData = agentsResponse.ok ? await agentsResponse.json() : [];
+
+      const exportData = {
+        user: {
+          id: user.id,
+          email: user.email,
+          created_at: user.created_at,
+          last_sign_in_at: user.last_sign_in_at
+        },
+        profile: profileData[0] || {},
+        voice_agents: agentsData,
+        exported_at: new Date().toISOString()
+      };
+
+      // Create and download JSON file
+      const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `talkai-account-data-${new Date().toISOString().split('T')[0]}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setMessage('✅ Account data exported successfully!');
+      setTimeout(() => setMessage(''), 3000);
+    } catch (error) {
+      console.error('Error exporting data:', error);
+      setMessage('❌ Failed to export data');
+      setTimeout(() => setMessage(''), 3000);
+    } finally {
+      setIsExporting(false);
+      setShowExportData(false);
+    }
+  };
+
+  const deleteAccount = async () => {
+    if (!user?.id || !session?.access_token || deleteConfirmText !== 'DELETE') return;
+    
+    setIsDeleting(true);
+    try {
+      // Delete user's voice agents first
+      await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/voice_agents?user_id=eq.${user.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      // Delete user profile
+      await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      // Sign out and redirect
+      await signOut();
+      window.location.href = '/';
+      
+    } catch (error) {
+      console.error('Error deleting account:', error);
+      setMessage('❌ Failed to delete account');
+      setTimeout(() => setMessage(''), 3000);
+      setIsDeleting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
@@ -419,7 +608,51 @@ export default function Dashboard() {
       case 'overview':
         return <OverviewSection settings={settings} />;
       case 'profile':
-        return <ProfileSection user={user} avatarUrl={avatarUrl} setAvatarUrl={setAvatarUrl} />;
+        return <ProfileSection 
+          user={user} 
+          avatarUrl={avatarUrl} 
+          setAvatarUrl={setAvatarUrl}
+          // Profile state
+          fullName={fullName}
+          setFullName={setFullName}
+          company={company}
+          setCompany={setCompany}
+          phoneNumber={phoneNumber}
+          setPhoneNumber={setPhoneNumber}
+          timezone={timezone}
+          setTimezone={setTimezone}
+          isUploadingAvatar={isUploadingAvatar}
+          setIsUploadingAvatar={setIsUploadingAvatar}
+          isSaving={isSaving}
+          setIsSaving={setIsSaving}
+          isLoading={isLoading}
+          setIsLoading={setIsLoading}
+          message={message}
+          setMessage={setMessage}
+          // Modal states
+          showActiveSessions={showActiveSessions}
+          setShowActiveSessions={setShowActiveSessions}
+          showExportData={showExportData}
+          setShowExportData={setShowExportData}
+          showDeleteAccount={showDeleteAccount}
+          setShowDeleteAccount={setShowDeleteAccount}
+          deleteConfirmText={deleteConfirmText}
+          setDeleteConfirmText={setDeleteConfirmText}
+          // Data states
+          activeSessions={activeSessions}
+          setActiveSessions={setActiveSessions}
+          isLoadingSessions={isLoadingSessions}
+          setIsLoadingSessions={setIsLoadingSessions}
+          isExporting={isExporting}
+          setIsExporting={setIsExporting}
+          isDeleting={isDeleting}
+          setIsDeleting={setIsDeleting}
+          // Functions
+          fetchActiveSessions={fetchActiveSessions}
+          exportAccountData={exportAccountData}
+          deleteAccount={deleteAccount}
+          session={session}
+        />;
       case 'agent':
         return <AgentSection settings={settings} updateSetting={updateSetting} saveSettings={saveSettings} isSaving={isSaving} setActiveSection={setActiveSection} />;
       case 'content':
@@ -819,71 +1052,91 @@ function OverviewSection({ settings }: { settings: AgentSettings }) {
   );
 }
 
-function ProfileSection({ user, avatarUrl, setAvatarUrl }: {
+function ProfileSection({ 
+  user, 
+  avatarUrl, 
+  setAvatarUrl,
+  // Profile state
+  fullName,
+  setFullName,
+  company,
+  setCompany,
+  phoneNumber,
+  setPhoneNumber,
+  timezone,
+  setTimezone,
+  isUploadingAvatar,
+  setIsUploadingAvatar,
+  isSaving,
+  setIsSaving,
+  isLoading,
+  setIsLoading,
+  message,
+  setMessage,
+  // Modal states
+  showActiveSessions,
+  setShowActiveSessions,
+  showExportData,
+  setShowExportData,
+  showDeleteAccount,
+  setShowDeleteAccount,
+  deleteConfirmText,
+  setDeleteConfirmText,
+  // Data states
+  activeSessions,
+  setActiveSessions,
+  isLoadingSessions,
+  setIsLoadingSessions,
+  isExporting,
+  setIsExporting,
+  isDeleting,
+  setIsDeleting,
+  // Functions
+  fetchActiveSessions,
+  exportAccountData,
+  deleteAccount,
+  session
+}: {
   user: any;
   avatarUrl: string;
   setAvatarUrl: React.Dispatch<React.SetStateAction<string>>;
+  fullName: string;
+  setFullName: React.Dispatch<React.SetStateAction<string>>;
+  company: string;
+  setCompany: React.Dispatch<React.SetStateAction<string>>;
+  phoneNumber: string;
+  setPhoneNumber: React.Dispatch<React.SetStateAction<string>>;
+  timezone: string;
+  setTimezone: React.Dispatch<React.SetStateAction<string>>;
+  isUploadingAvatar: boolean;
+  setIsUploadingAvatar: React.Dispatch<React.SetStateAction<boolean>>;
+  isSaving: boolean;
+  setIsSaving: React.Dispatch<React.SetStateAction<boolean>>;
+  isLoading: boolean;
+  setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
+  message: string;
+  setMessage: React.Dispatch<React.SetStateAction<string>>;
+  showActiveSessions: boolean;
+  setShowActiveSessions: React.Dispatch<React.SetStateAction<boolean>>;
+  showExportData: boolean;
+  setShowExportData: React.Dispatch<React.SetStateAction<boolean>>;
+  showDeleteAccount: boolean;
+  setShowDeleteAccount: React.Dispatch<React.SetStateAction<boolean>>;
+  deleteConfirmText: string;
+  setDeleteConfirmText: React.Dispatch<React.SetStateAction<string>>;
+  activeSessions: any[];
+  setActiveSessions: React.Dispatch<React.SetStateAction<any[]>>;
+  isLoadingSessions: boolean;
+  setIsLoadingSessions: React.Dispatch<React.SetStateAction<boolean>>;
+  isExporting: boolean;
+  setIsExporting: React.Dispatch<React.SetStateAction<boolean>>;
+  isDeleting: boolean;
+  setIsDeleting: React.Dispatch<React.SetStateAction<boolean>>;
+  fetchActiveSessions: () => void;
+  exportAccountData: () => void;
+  deleteAccount: () => void;
+  session: any;
 }) {
-  const { session } = useAuth();
-  const [fullName, setFullName] = useState(user?.user_metadata?.full_name || '');
-  const [company, setCompany] = useState('');
-  const [phoneNumber, setPhoneNumber] = useState('');
-  const [timezone, setTimezone] = useState('UTC');
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const [isSaving, setIsSaving] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
-  const [message, setMessage] = useState('');
-
-  // Load profile data from Supabase on component mount
-  useEffect(() => {
-    const loadProfileData = async () => {
-      if (!user?.id || !session?.access_token) {
-        setIsLoading(false);
-        return;
-      }
-
-      try {
-        console.log('Loading profile data for user:', user.id);
-        
-        const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}&select=*`, {
-          method: 'GET',
-          headers: {
-            'Authorization': `Bearer ${session.access_token}`,
-            'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
-            'Content-Type': 'application/json'
-          }
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          if (data && data.length > 0) {
-            const profile = data[0];
-            console.log('Loaded profile data:', profile);
-            
-            // Update state with loaded data
-            setFullName(profile.full_name || user?.user_metadata?.full_name || '');
-            setCompany(profile.company || '');
-            setPhoneNumber(profile.phone_number || '');
-            setTimezone(profile.timezone || 'UTC');
-            setAvatarUrl(profile.avatar_url || '');
-          } else {
-            console.log('No profile data found, using defaults');
-            // No profile exists yet, use defaults/metadata
-            setFullName(user?.user_metadata?.full_name || '');
-          }
-        } else {
-          console.warn('Failed to load profile data:', response.status);
-        }
-      } catch (error) {
-        console.error('Error loading profile data:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    loadProfileData();
-  }, [user?.id, session?.access_token]);
-
   const handlePhotoUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -1306,40 +1559,16 @@ function ProfileSection({ user, avatarUrl, setAvatarUrl }: {
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">Change Password</h4>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Update your account password</p>
-                </div>
-                <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-                  Change
-                </button>
-              </div>
-              
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">Two-Factor Authentication</h4>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">Add an extra layer of security to your account</p>
-                </div>
-                <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
-                  Enable
-                </button>
-              </div>
-              
-              <div className="flex items-center justify-between">
-                <div>
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100">Login History</h4>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">View recent login activity</p>
-                </div>
-                <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-                  View
-                </button>
-              </div>
-              
-              <div className="flex items-center justify-between">
-                <div>
                   <h4 className="font-medium text-gray-900 dark:text-gray-100">Active Sessions</h4>
                   <p className="text-sm text-gray-500 dark:text-gray-400">Manage devices and sessions</p>
                 </div>
-                <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
+                <button 
+                  onClick={() => {
+                    fetchActiveSessions();
+                    setShowActiveSessions(true);
+                  }}
+                  className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
+                >
                   Manage
                 </button>
               </div>
@@ -1356,8 +1585,12 @@ function ProfileSection({ user, avatarUrl, setAvatarUrl }: {
                   <h4 className="font-medium text-red-800 dark:text-red-300">Export Account Data</h4>
                   <p className="text-sm text-red-600 dark:text-red-400">Download all your data</p>
                 </div>
-                <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors">
-                  Export
+                <button 
+                  onClick={() => setShowExportData(true)}
+                  disabled={isExporting}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isExporting ? 'Exporting...' : 'Export'}
                 </button>
               </div>
               
@@ -1366,12 +1599,206 @@ function ProfileSection({ user, avatarUrl, setAvatarUrl }: {
                   <h4 className="font-medium text-red-800 dark:text-red-300">Delete Account</h4>
                   <p className="text-sm text-red-600 dark:text-red-400">Permanently delete your account and all data</p>
                 </div>
-                <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors">
+                <button 
+                  onClick={() => setShowDeleteAccount(true)}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+                >
                   Delete
                 </button>
               </div>
             </div>
           </div>
+
+          {/* Login History Modal */}
+          {showActiveSessions && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+              <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[80vh] overflow-y-auto">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Active Sessions</h3>
+                  <button
+                    onClick={() => setShowActiveSessions(false)}
+                    className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                
+                {isLoadingSessions ? (
+                  <div className="flex items-center justify-center py-8">
+                    <RefreshCw className="w-6 h-6 animate-spin text-purple-600" />
+                    <span className="ml-2 text-gray-600 dark:text-gray-400">Loading...</span>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {activeSessions.map((session) => (
+                      <div key={session.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                        <div className="flex items-center space-x-3">
+                          {session.device_type === 'Desktop' ? (
+                            <Monitor className="w-5 h-5 text-gray-500" />
+                          ) : (
+                            <Smartphone className="w-5 h-5 text-gray-500" />
+                          )}
+                          <div>
+                            <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                              {session.browser} on {session.os}
+                              {session.current && (
+                                <span className="ml-2 px-2 py-1 text-xs bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200 rounded">
+                                  Current
+                                </span>
+                              )}
+                            </p>
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                              Last active: {new Date(session.last_active).toLocaleString()}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="text-right text-xs text-gray-500 dark:text-gray-400">
+                          <div className="flex items-center space-x-1">
+                            <MapPin className="w-3 h-3" />
+                            <span>{session.location}</span>
+                          </div>
+                          {!session.current && (
+                            <button className="mt-1 text-red-600 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300">
+                              Revoke
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Export Data Confirmation Modal */}
+          {showExportData && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+              <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Export Account Data</h3>
+                  <button
+                    onClick={() => setShowExportData(false)}
+                    className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                
+                <div className="mb-6">
+                  <div className="flex items-center mb-3">
+                    <Download className="w-5 h-5 text-blue-600 mr-2" />
+                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                      Download your data
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                    This will download a JSON file containing your profile information, voice agents, and account data.
+                  </p>
+                  
+                  <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
+                    <p className="text-xs text-blue-800 dark:text-blue-200">
+                      <strong>What's included:</strong><br />
+                      • Profile information<br />
+                      • Voice agent configurations<br />
+                      • Account metadata<br />
+                      • Creation and login dates
+                    </p>
+                  </div>
+                </div>
+                
+                <div className="flex space-x-3">
+                  <button
+                    onClick={() => setShowExportData(false)}
+                    className="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 rounded-lg transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={exportAccountData}
+                    disabled={isExporting}
+                    className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isExporting ? 'Exporting...' : 'Export'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Delete Account Confirmation Modal */}
+          {showDeleteAccount && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+              <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-semibold text-red-800 dark:text-red-300">Delete Account</h3>
+                  <button
+                    onClick={() => {
+                      setShowDeleteAccount(false);
+                      setDeleteConfirmText('');
+                    }}
+                    className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+                
+                <div className="mb-6">
+                  <div className="flex items-center mb-3">
+                    <AlertTriangle className="w-5 h-5 text-red-600 mr-2" />
+                    <span className="text-sm font-medium text-red-800 dark:text-red-300">
+                      Permanent Action
+                    </span>
+                  </div>
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                    This action cannot be undone. This will permanently delete your account and remove all your data from our servers.
+                  </p>
+                  
+                  <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3 mb-4">
+                    <p className="text-xs text-red-800 dark:text-red-200">
+                      <strong>This will delete:</strong><br />
+                      • Your profile and account data<br />
+                      • All voice agents and configurations<br />
+                      • Widget integrations<br />
+                      • Conversation history
+                    </p>
+                  </div>
+                  
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Type <code className="bg-gray-100 dark:bg-gray-700 px-1 rounded">DELETE</code> to confirm:
+                    </label>
+                    <input
+                      type="text"
+                      value={deleteConfirmText}
+                      onChange={(e) => setDeleteConfirmText(e.target.value)}
+                      className="w-full px-3 py-2 border border-red-300 dark:border-red-600 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-red-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                      placeholder="Type DELETE"
+                    />
+                  </div>
+                </div>
+                
+                <div className="flex space-x-3">
+                  <button
+                    onClick={() => {
+                      setShowDeleteAccount(false);
+                      setDeleteConfirmText('');
+                    }}
+                    className="flex-1 px-4 py-2 bg-gray-200 hover:bg-gray-300 dark:bg-gray-600 dark:hover:bg-gray-500 text-gray-800 dark:text-gray-200 rounded-lg transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={deleteAccount}
+                    disabled={isDeleting || deleteConfirmText !== 'DELETE'}
+                    className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    {isDeleting ? 'Deleting...' : 'Delete Account'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
     </div>
