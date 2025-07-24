@@ -8,17 +8,17 @@ interface VapiWidgetPreviewProps {
     accentColor: string;
     buttonBaseColor: string;
     buttonAccentColor: string;
+    position: string;
     radius: string;
     size: string;
-    position: string;
     mainLabel: string;
     startButtonText: string;
     endButtonText: string;
+    publicKey: string;
+    assistantId: string;
     requireConsent: boolean;
     localStorageKey: string;
     showTranscript: boolean;
-    publicKey: string;
-    assistantId: string;
   };
 }
 

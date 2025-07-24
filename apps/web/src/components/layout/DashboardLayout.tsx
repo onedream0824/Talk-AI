@@ -1,0 +1,213 @@
+import React, { useState, ReactNode } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { useAuth } from '../AuthProvider';
+import { useDashboard } from '../../contexts/DashboardContext';
+import type { DashboardSection } from '../../types/dashboard';
+import { 
+  Home, 
+  User, 
+  Bot, 
+  FileText, 
+  MessageCircle, 
+  Palette, 
+  Settings, 
+  LogOut, 
+  Menu, 
+  X, 
+  ChevronRight 
+} from 'lucide-react';
+
+interface SidebarItem {
+  id: DashboardSection;
+  label: string;
+  icon: React.ComponentType<any>;
+  description: string;
+  path: string;
+}
+
+const sidebarItems: SidebarItem[] = [
+  { id: 'overview', label: 'Overview', icon: Home, description: 'Dashboard overview and analytics', path: '/dashboard' },
+  { id: 'profile', label: 'Profile', icon: User, description: 'Manage your account profile', path: '/dashboard/profile' },
+  { id: 'agent', label: 'Voice Agent', icon: Bot, description: 'Configure your AI assistant', path: '/dashboard/voice-agent' },
+  { id: 'widget', label: 'Widget Playground', icon: Palette, description: 'Customize your widget appearance and behavior', path: '/dashboard/widget' },
+  { id: 'content', label: 'Content', icon: FileText, description: 'Manage scraped content and knowledge base', path: '/dashboard/content' },
+  { id: 'conversations', label: 'Conversations', icon: MessageCircle, description: 'View conversation history and analytics', path: '/dashboard/conversations' },
+  { id: 'settings', label: 'Settings', icon: Settings, description: 'Application and security settings', path: '/dashboard/settings' }
+];
+
+interface DashboardLayoutProps {
+  children: ReactNode;
+  title?: string;
+  section?: DashboardSection;
+}
+
+export default function DashboardLayout({ children, title, section }: DashboardLayoutProps) {
+  const { user, signOut } = useAuth();
+  const { avatarUrl, saveMessage } = useDashboard();
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  // Determine active section from current route
+  const getActiveSectionFromPath = (pathname: string): DashboardSection => {
+    if (pathname === '/dashboard') return 'overview';
+    if (pathname.startsWith('/dashboard/profile')) return 'profile';
+    if (pathname.startsWith('/dashboard/voice-agent')) return 'agent';
+    if (pathname.startsWith('/dashboard/widget')) return 'widget';
+    if (pathname.startsWith('/dashboard/content')) return 'content';
+    if (pathname.startsWith('/dashboard/conversations')) return 'conversations';
+    if (pathname.startsWith('/dashboard/settings')) return 'settings';
+    return 'overview';
+  };
+
+  const activeSection = section || getActiveSectionFromPath(location.pathname);
+
+  const handleNavigation = (path: string) => {
+    navigate(path);
+    setSidebarOpen(false); // Close mobile sidebar when navigating
+  };
+
+  const getPageTitle = () => {
+    if (title) return title;
+    
+    switch (activeSection) {
+      case 'agent': return 'Voice Agent';
+      case 'widget': return 'Widget Playground';
+      default: return activeSection.charAt(0).toUpperCase() + activeSection.slice(1);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
+      {/* Mobile sidebar overlay */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 z-40 lg:hidden bg-black bg-opacity-50"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <div className={`
+        fixed inset-y-0 left-0 w-72 bg-white dark:bg-gray-800 shadow-lg transform transition-transform duration-300 ease-in-out z-50
+        ${sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}
+      `}>
+        <div className="flex flex-col h-full">
+          {/* Sidebar Header */}
+          <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+            <h1 className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+              Talk AI Dashboard
+            </h1>
+            <button
+              onClick={() => setSidebarOpen(false)}
+              className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* User Info */}
+          <div className="p-6 border-b border-gray-200 dark:border-gray-700">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-full overflow-hidden bg-white dark:bg-gray-700 border-2 border-gray-200 dark:border-gray-600 flex items-center justify-center text-gray-600 dark:text-gray-300 font-semibold">
+                {avatarUrl ? (
+                  <img 
+                    src={avatarUrl} 
+                    alt="Profile" 
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span>
+                    {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
+                  </span>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+                  {user?.user_metadata?.full_name || 'User'}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                  {user?.email}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Navigation */}
+          <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+            {sidebarItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeSection === item.id;
+              
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => handleNavigation(item.path)}
+                  className={`w-full flex items-center px-4 py-3 rounded-lg transition-colors text-left ${
+                    isActive
+                      ? 'bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 font-medium'
+                      : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  }`}
+                >
+                  <Icon className="w-5 h-5 mr-3 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <span className="block font-medium">{item.label}</span>
+                    <span className="block text-xs text-gray-500 dark:text-gray-400 truncate">
+                      {item.description}
+                    </span>
+                  </div>
+                  {isActive && <ChevronRight className="w-4 h-4 flex-shrink-0" />}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Sign Out */}
+          <div className="p-4 border-t border-gray-200 dark:border-gray-700">
+            <button
+              onClick={signOut}
+              className="w-full flex items-center px-4 py-3 text-gray-700 dark:text-gray-300 hover:bg-red-50 dark:hover:bg-red-900/20 hover:text-red-600 dark:hover:text-red-400 rounded-lg transition-colors"
+            >
+              <LogOut className="w-5 h-5 mr-3" />
+              <span className="font-medium">Sign Out</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Content */}
+      <div className="lg:ml-72">
+        {/* Top Bar */}
+        <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
+          <div className="flex items-center justify-between px-6 py-4">
+            <div className="flex items-center">
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 mr-4"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+                {getPageTitle()}
+              </h2>
+            </div>
+            
+            {/* Save Message */}
+            {saveMessage && (
+              <div className="bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 px-4 py-2 rounded-lg text-sm">
+                {saveMessage}
+              </div>
+            )}
+          </div>
+        </header>
+
+        {/* Page Content */}
+        <main className="overflow-y-auto">
+          <div className="p-6">
+            {children}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+} 

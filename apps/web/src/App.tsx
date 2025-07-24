@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './components/AuthProvider';
 import { AuthGate } from './components/AuthGate';
+import DashboardNew from './components/DashboardNew';
 import Dashboard from './components/Dashboard';
 import LandingStep from './components/steps/LandingStep';
 import LookupStep from './components/steps/LookupStep';
@@ -10,6 +11,15 @@ import PricingStep from './components/steps/PricingStep';
 import PayStep from './components/steps/PayStep';
 import SnippetStep from './components/steps/SnippetStep';
 import { useOnboardingStore } from './store/onboardingStore';
+
+// Dashboard page imports
+import DashboardOverviewPage from './pages/DashboardOverviewPage';
+import DashboardProfilePage from './pages/DashboardProfilePage';
+import DashboardAgentPage from './pages/DashboardAgentPage';
+import DashboardWidgetPage from './pages/DashboardWidgetPage';
+import DashboardContentPage from './pages/DashboardContentPage';
+import DashboardConversationsPage from './pages/DashboardConversationsPage';
+import DashboardSettingsPage from './pages/DashboardSettingsPage';
 
 function App() {
   return (
@@ -64,9 +74,75 @@ function App() {
               } 
             />
             
-            {/* Dashboard route */}
+            {/* Dashboard routes */}
+            <Route path="/dashboard-test" element={<DashboardNew />} />
             <Route 
               path="/dashboard" 
+              element={
+                <AuthGate redirectTo="/">
+                  <Navigate to="/dashboard/overview" replace />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/overview" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardOverviewPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/profile" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardProfilePage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/voice-agent" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardAgentPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/widget" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardWidgetPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/content" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardContentPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/conversations" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardConversationsPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/settings" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardSettingsPage />
+                </AuthGate>
+              } 
+            />
+            {/* Legacy dashboard route (keep for backward compatibility) */}
+            <Route 
+              path="/dashboard-legacy" 
               element={
                 <AuthGate redirectTo="/">
                   <Dashboard />
@@ -152,7 +228,7 @@ function SnippetRouteHandler() {
           if (scrapeResponse.ok) {
             const scrapeData = await scrapeResponse.json();
             scrapedContent = scrapeData.content || '';
-            console.log('📄 Scraped content length:', scrapedContent.length);
+            console.log('📄 Scraped content length:', scrapedContent?.length || 0);
             
             // Update store with scraped content
             updateUserData({ scrapedContent });
