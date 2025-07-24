@@ -546,34 +546,51 @@ export default function Dashboard() {
     
     setIsDeleting(true);
     try {
-      // Delete user's voice agents first
-      await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/voice_agents?user_id=eq.${user.id}`, {
-        method: 'DELETE',
+      console.log('Starting account deletion for user:', user.id);
+      
+      // Use the secure database function to delete all related data
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/rpc/delete_user_account`, {
+        method: 'POST',
         headers: {
           'Authorization': `Bearer ${session.access_token}`,
           'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
           'Content-Type': 'application/json'
-        }
+        },
+        body: JSON.stringify({
+          user_id_to_delete: user.id
+        })
       });
 
-      // Delete user profile
-      await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1/user_profiles?id=eq.${user.id}`, {
-        method: 'DELETE',
-        headers: {
-          'Authorization': `Bearer ${session.access_token}`,
-          'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
-          'Content-Type': 'application/json'
-        }
-      });
+      if (!response.ok) {
+        const errorData = await response.text();
+        console.error('Account deletion failed:', response.status, errorData);
+        throw new Error(`Account deletion failed: ${response.status} - ${errorData}`);
+      }
 
-      // Sign out and redirect
-      await signOut();
-      window.location.href = '/';
+      const result = await response.json();
+      console.log('Account deletion successful:', result);
+
+      // Account deletion successful - show message and redirect immediately
+      console.log('All user data deleted successfully, redirecting to homepage...');
+      setMessage('✅ Account deleted successfully. Redirecting to homepage...');
+      
+      // Clear any local storage and force complete page reload to homepage
+      // This ensures a clean slate without auth complications
+      setTimeout(() => {
+        try {
+          localStorage.clear();
+          sessionStorage.clear();
+        } catch (e) {
+          console.log('Storage clear error (non-critical):', e);
+        }
+        // Force complete page reload to homepage (bypasses any React Router/auth issues)
+        window.location.replace('/');
+      }, 1500);
       
     } catch (error) {
       console.error('Error deleting account:', error);
-      setMessage('❌ Failed to delete account');
-      setTimeout(() => setMessage(''), 3000);
+      setMessage(`❌ Failed to delete account: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      setTimeout(() => setMessage(''), 5000);
       setIsDeleting(false);
     }
   };
