@@ -2600,6 +2600,72 @@ function SettingsSection({ signOut }: {
   const [darkMode, setDarkMode] = useState(false);
   const [emailNotifications, setEmailNotifications] = useState(true);
   const [smsNotifications, setSmsNotifications] = useState(false);
+  const [isLoadingPortal, setIsLoadingPortal] = useState(false);
+  const { user, session } = useAuth();
+
+  // Function to open Stripe Customer Portal
+  const openCustomerPortal = async () => {
+    setIsLoadingPortal(true);
+    
+    try {
+      if (!session?.access_token) {
+        throw new Error('Not authenticated');
+      }
+
+      // Use relative path in development (Vite proxy) or absolute URL in production
+      const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const apiUrl = isDevelopment 
+        ? '/api/stripe/customer-portal'  // Uses Vite proxy to localhost:8787
+        : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/stripe/customer-portal`;
+      
+      console.log('Making customer portal request to:', apiUrl);
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({
+          returnUrl: `${window.location.origin}/dashboard?section=settings`
+        })
+      });
+
+      console.log('Customer portal response:', response.status, response.statusText);
+
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to access billing portal');
+      }
+
+      const data = await response.json();
+      
+      // Open Stripe Customer Portal in new tab
+      window.open(data.portalUrl, '_blank');
+      
+    } catch (error) {
+      console.error('Error opening customer portal:', error);
+      
+      // More user-friendly error messages
+      let errorMessage = 'Unknown error occurred';
+      
+      if (error instanceof Error) {
+        if (error.message.includes('No active subscription found')) {
+          errorMessage = 'No billing information found. This may be because your account was created before our billing integration. Please contact support for assistance.';
+        } else if (error.message.includes('No Stripe customer found')) {
+          errorMessage = 'Your account is not yet linked to our billing system. Please contact support or complete a new subscription flow.';
+        } else if (error.message.includes('Not authenticated')) {
+          errorMessage = 'Please sign in again to access billing features.';
+        } else {
+          errorMessage = error.message;
+        }
+      }
+      
+      alert(`Billing Portal Access: ${errorMessage}`);
+    } finally {
+      setIsLoadingPortal(false);
+    }
+  };
 
   return (
     <div className="w-full space-y-6">
@@ -2611,47 +2677,48 @@ function SettingsSection({ signOut }: {
         </div>
         
         <div className="space-y-4">
-          <div className="flex items-center justify-between p-4 bg-purple-50 dark:bg-purple-900/20 rounded-lg border border-purple-200 dark:border-purple-800">
-            <div>
-              <h4 className="font-medium text-purple-800 dark:text-purple-300">Pro Plan</h4>
-              <p className="text-sm text-purple-600 dark:text-purple-400">$29/month • 10,000 minutes included</p>
+          <div className="bg-gradient-to-r from-purple-50 to-indigo-50 dark:from-purple-900/20 dark:to-indigo-900/20 rounded-lg p-6 border border-purple-200 dark:border-purple-800">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h4 className="font-medium text-purple-900 dark:text-purple-100 text-lg">Stripe Customer Portal</h4>
+                <p className="text-sm text-purple-700 dark:text-purple-300 mt-1">
+                  Securely manage your subscription, billing, and payment methods
+                </p>
+              </div>
+              <div className="flex flex-col items-end space-y-2">
+                <button
+                  onClick={openCustomerPortal}
+                  disabled={isLoadingPortal}
+                  className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3 px-6 rounded-lg transition-colors flex items-center"
+                >
+                  {isLoadingPortal ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Opening...
+                    </>
+                  ) : (
+                    <>
+                      <span>Manage Billing</span>
+                      <svg className="w-4 h-4 ml-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-2M14 4h6m0 0v6m0-6L10 14" />
+                      </svg>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>  
+            </div>         
+          <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 border border-blue-200 dark:border-blue-800">
+            <div className="flex items-start">
+              <div className="w-4 h-4 bg-blue-600 rounded-full mr-3 mt-0.5 flex-shrink-0"></div>
+              <div>
+                <h5 className="font-medium text-blue-800 dark:text-blue-200 mb-1">Secure Billing Portal</h5>
+                <p className="text-sm text-blue-700 dark:text-blue-300">
+                  Your billing is managed through Stripe's secure Customer Portal. This ensures your payment information
+                  remains safe and gives you full control over your subscription.
+                </p>
+              </div>
             </div>
-            <div className="text-right">
-              <p className="text-sm text-purple-600 dark:text-purple-400">Next billing: Jan 22, 2025</p>
-              <button className="text-sm text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300">
-                Manage Plan
-              </button>
-            </div>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Upgrade Plan</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Upgrade to Enterprise for advanced features</p>
-            </div>
-            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
-              Upgrade
-            </button>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Payment Method</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">•••• •••• •••• 4242 (Visa)</p>
-            </div>
-            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-              Update
-            </button>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Invoices</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">View and download your billing history</p>
-            </div>
-            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-              View All
-            </button>
           </div>
         </div>
       </div>
@@ -2730,26 +2797,6 @@ function SettingsSection({ signOut }: {
             </div>
             <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
               Configure
-            </button>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Access Logs</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">View account access and activity logs</p>
-            </div>
-            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-              View Logs
-            </button>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Session Management</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Manage active devices and sessions</p>
-            </div>
-            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-              Manage
             </button>
           </div>
         </div>

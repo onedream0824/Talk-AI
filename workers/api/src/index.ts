@@ -19,6 +19,7 @@ import { handleSnippet } from './handlers/snippet';
 import { handleVapiCalls } from './handlers/vapiCalls';
 import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
+import { handleStripeCustomerPortal } from './handlers/stripeCustomerPortal';
 
 // Export Durable Objects
 export { AgentConfig } from './durable-objects/AgentConfig';
@@ -231,6 +232,11 @@ export default {
 			
 			return response;
 		}
+
+    // Stripe Customer Portal
+    if (url.pathname === '/api/stripe/customer-portal' && request.method === 'POST') {
+      return handleStripeCustomerPortal(request, env);
+    }
 		
 		// Demo WebSocket proxy endpoint
 		if (url.pathname.startsWith('/api/demo/') && request.headers.get('Upgrade') === 'websocket') {

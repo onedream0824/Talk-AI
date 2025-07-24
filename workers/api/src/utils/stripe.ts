@@ -179,6 +179,46 @@ export class StripeClient {
       return false;
     }
   }
+
+  // Customer Portal session creation
+  async createCustomerPortalSession(customerId: string, returnUrl: string): Promise<any> {
+    const response = await fetch(`${this.baseUrl}/billing_portal/sessions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${this.secretKey}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({
+        customer: customerId,
+        return_url: returnUrl,
+      }),
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Stripe Customer Portal API error: ${response.status} ${error}`);
+    }
+
+    return response.json();
+  }
+
+  // Search customers by email
+  async searchCustomers(email: string): Promise<any> {
+    const response = await fetch(`${this.baseUrl}/customers/search?query=email:'${encodeURIComponent(email)}'`, {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${this.secretKey}`,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) {
+      const error = await response.text();
+      throw new Error(`Stripe Customer Search API error: ${response.status} ${error}`);
+    }
+
+    return response.json();
+  }
 }
 
 // Initialize Stripe client
