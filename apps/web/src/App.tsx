@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useSearchParams, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './components/AuthProvider';
+import { DashboardProvider } from './contexts/DashboardContext';
+import { TeamProvider } from './contexts/TeamContext';
 import { AuthGate } from './components/AuthGate';
 import DashboardNew from './components/DashboardNew';
 import Dashboard from './components/Dashboard';
@@ -19,14 +21,17 @@ import DashboardAgentPage from './pages/DashboardAgentPage';
 import DashboardWidgetPage from './pages/DashboardWidgetPage';
 import DashboardContentPage from './pages/DashboardContentPage';
 import DashboardConversationsPage from './pages/DashboardConversationsPage';
+import DashboardTeamPage from './pages/DashboardTeamPage';
 import DashboardSettingsPage from './pages/DashboardSettingsPage';
 
 function App() {
   return (
     <AuthProvider>
-      <Router>
-        <div className="App">
-          <Routes>
+      <DashboardProvider>
+        <TeamProvider>
+          <Router>
+          <div className="App">
+            <Routes>
             {/* Public routes */}
             <Route path="/" element={<LandingStep />} />
             
@@ -133,6 +138,14 @@ function App() {
               } 
             />
             <Route 
+              path="/dashboard/team" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardTeamPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
               path="/dashboard/settings" 
               element={
                 <AuthGate redirectTo="/">
@@ -155,6 +168,8 @@ function App() {
           </Routes>
         </div>
       </Router>
+    </TeamProvider>
+    </DashboardProvider>
     </AuthProvider>
   );
 }

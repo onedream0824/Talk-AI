@@ -1,7 +1,7 @@
 // Dashboard-related type definitions
 
 // Define the types
-type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'widget' | 'settings';
+type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'widget' | 'settings' | 'team';
 
 interface AgentSettings {
   agentId: string;

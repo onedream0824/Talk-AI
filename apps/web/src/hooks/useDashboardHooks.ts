@@ -247,7 +247,9 @@ export function useAgentSettings() {
     saveSettings,
     isSaving,
     getWidgetCode,
-    copyWidgetCode
+    copyWidgetCode,
+    currentUserRole,
+    canManageOrganization
   } = useDashboard();
 
   const [speechRate, setSpeechRate] = useState(settings?.speechRate || 'normal');
@@ -284,6 +286,11 @@ export function useAgentSettings() {
     language,
     setLanguage,
     isSaving,
+    
+    // Permissions
+    currentUserRole,
+    canEditSettings: canManageOrganization(),
+    canViewSettings: true, // All organization members can view
     
     // Actions
     updateSetting: updateVoiceSetting,

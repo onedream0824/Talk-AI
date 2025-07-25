@@ -144,46 +144,17 @@ export default function SettingsSection() {
         </div>
         
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Team Members</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">1 of 5 seats used</p>
-            </div>
-            <button className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
-              Invite Users
-            </button>
-          </div>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Manage your team members, roles, and organization settings in the dedicated Team Management section.
+          </p>
           
-          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                <div className="w-8 h-8 rounded-full bg-purple-500 flex items-center justify-center text-white text-sm font-medium">
-                  {user?.user_metadata?.full_name?.[0] || user?.email?.[0]?.toUpperCase() || 'U'}
-                </div>
-                <div>
-                  <p className="font-medium text-gray-900 dark:text-gray-100">
-                    {user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'User'}
-                  </p>
-                  <p className="text-sm text-gray-500 dark:text-gray-400">{user?.email} • Owner</p>
-                </div>
-              </div>
-              <select className="px-3 py-1 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100">
-                <option>Owner</option>
-                <option>Admin</option>
-                <option>Member</option>
-              </select>
-            </div>
-          </div>
-          
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-gray-900 dark:text-gray-100">Role Management</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Configure permissions for team members</p>
-            </div>
-            <button className="px-4 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors">
-              Configure
-            </button>
-          </div>
+          <a
+            href="/dashboard/team"
+            className="inline-flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-medium rounded-lg transition-colors"
+          >
+            <User className="w-4 h-4 mr-2" />
+            Manage Team
+          </a>
         </div>
       </div>
 

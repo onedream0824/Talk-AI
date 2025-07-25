@@ -7,6 +7,11 @@ import type { AgentSettings, DashboardSection } from '../types/dashboard';
 export type { AgentSettings, DashboardSection };
 
 interface DashboardContextType {
+  // Organization context
+  currentOrganization: any; // Organization object
+  currentUserRole: string | null; // UserRole from organization membership
+  canManageOrganization: () => boolean;
+  
   // Agent Settings
   settings: AgentSettings | null;
   setSettings: React.Dispatch<React.SetStateAction<AgentSettings | null>>;
@@ -74,6 +79,10 @@ const DashboardContext = createContext<DashboardContextType | undefined>(undefin
 export function DashboardProvider({ children }: { children: ReactNode }) {
   const { user, session, signOut } = useAuth();
   
+  // Organization management state
+  const [currentOrganization, setCurrentOrganization] = useState<any>(null);
+  const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
+
   // Agent settings state
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -103,16 +112,96 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const [isExporting, setIsExporting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
-  // Load data when user/session changes
+  // Helper function for organization management permissions
+  const canManageOrganizationHelper = () => {
+    return currentUserRole === 'owner' || currentUserRole === 'admin';
+  };
+
+  // API call helper
+  const apiCall = async (endpoint: string, options?: RequestInit) => {
+    if (!session?.access_token) {
+      throw new Error('No authentication token available');
+    }
+
+    const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/rest/v1${endpoint}`, {
+      headers: {
+        'Authorization': `Bearer ${session.access_token}`,
+        'apikey': import.meta.env.VITE_SUPABASE_ANON_KEY,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        ...options?.headers
+      },
+      ...options
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      throw new Error(`API Error ${response.status}: ${errorText}`);
+    }
+
+    const text = await response.text();
+    return text ? JSON.parse(text) : null;
+  };
+
+  // Load user's organization
+  const loadUserOrganization = async () => {
+    if (!user?.id || !session) return;
+
+    try {
+      console.log('DashboardContext: Loading user organization for:', user.id);
+      
+      // Get user's organization memberships
+      const memberships = await apiCall(
+        `/organization_members?user_id=eq.${user.id}&select=*,organization:organizations(*)`
+      );
+
+      console.log('DashboardContext: User memberships:', memberships);
+
+      if (memberships && memberships.length > 0) {
+        // Use the first organization (primary organization)
+        const membership = memberships[0];
+        const organization = membership.organization;
+        
+        setCurrentOrganization(organization);
+        setCurrentUserRole(membership.role);
+        
+        console.log('DashboardContext: Organization loaded:', {
+          organization: organization.name,
+          role: membership.role,
+          canManage: membership.role === 'owner' || membership.role === 'admin'
+        });
+      } else {
+        console.log('DashboardContext: No organization found for user');
+        setCurrentOrganization(null);
+        setCurrentUserRole(null);
+      }
+    } catch (error) {
+      console.error('DashboardContext: Error loading organization:', error);
+      setCurrentOrganization(null);
+      setCurrentUserRole(null);
+    }
+  };
+
+  // Load organization when user/session changes
   useEffect(() => {
-    if (user && session) {
+    if (user?.id && session) {
+      loadUserOrganization();
+    } else {
+      setCurrentOrganization(null);
+      setCurrentUserRole(null);
+    }
+  }, [user?.id, session]);
+
+  // Load data when user/session/organization changes
+  useEffect(() => {
+    if (user && session && currentOrganization) {
       loadAgentSettings();
       loadUserAvatar();
       loadProfileData();
     } else {
       setIsLoading(false);
     }
-  }, [user, session]);
+  }, [user, session, currentOrganization]);
 
   // Listen for agent sync completion
   useEffect(() => {
@@ -141,13 +230,16 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   };
 
   const loadAgentSettings = async () => {
-    if (!user || !session) return;
+    if (!user || !session || !currentOrganization) return;
 
     try {
       setIsLoading(true);
-      console.log('🔍 DashboardContext: Starting agent lookup for user:', {
+      console.log('🔍 DashboardContext: Starting agent lookup for organization:', {
         userId: user.id,
         userEmail: user.email,
+        organizationId: currentOrganization.id,
+        organizationName: currentOrganization.name,
+        userRole: currentUserRole,
         sessionValid: !!session?.access_token,
         timestamp: new Date().toISOString()
       });
@@ -163,7 +255,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
       
-      const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?user_id=eq.${user.id}&select=*&order=created_at.desc&limit=5`;
+      const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?organization_id=eq.${currentOrganization.id}&select=*&order=created_at.desc&limit=5`;
       
       const requestPromise = fetch(queryUrl, {
         method: 'GET',
@@ -329,7 +421,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   };
 
   const saveSettings = async () => {
-    if (!user || !settings) return;
+    if (!user || !settings || !currentOrganization) return;
+    
+    // Check permissions - only owners/admins can update agents, or user who created it
+    if (!canManageOrganizationHelper() && settings.userId !== user.id) {
+      setSaveMessage('❌ You do not have permission to update this agent');
+      setTimeout(() => setSaveMessage(''), 3000);
+      return;
+    }
 
     setIsSaving(true);
     try {
@@ -372,7 +471,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           customization: settings.customization,
           updated_at: new Date().toISOString()
         })
-        .eq('user_id', user.id)
+        .eq('organization_id', currentOrganization.id)
         .eq('agent_id', settings.agentId);
 
       if (dbError) {
@@ -554,6 +653,11 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   };
 
   const contextValue: DashboardContextType = {
+    // Organization context
+    currentOrganization,
+    currentUserRole,
+    canManageOrganization: canManageOrganizationHelper,
+    
     // Agent Settings
     settings,
     setSettings,
