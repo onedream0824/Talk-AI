@@ -23,6 +23,7 @@ import DashboardContentPage from './pages/DashboardContentPage';
 import DashboardConversationsPage from './pages/DashboardConversationsPage';
 import DashboardTeamPage from './pages/DashboardTeamPage';
 import DashboardSettingsPage from './pages/DashboardSettingsPage';
+import InvitationAcceptancePage from './pages/InvitationAcceptancePage';
 
 function App() {
   return (
@@ -153,6 +154,13 @@ function App() {
                 </AuthGate>
               } 
             />
+            
+            {/* Invitation acceptance route */}
+            <Route 
+              path="/invite/:token" 
+              element={<InvitationAcceptancePage />} 
+            />
+            
             {/* Legacy dashboard route (keep for backward compatibility) */}
             <Route 
               path="/dashboard-legacy" 

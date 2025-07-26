@@ -86,20 +86,59 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
 
     console.log('Updating voice agent for user:', user.email);
 
-    // Verify user owns this agent
+    // Get user's organization and permissions
+    const { data: memberships, error: membershipError } = await supabase
+      .from('organization_members')
+      .select('organization_id, role, organization:organizations(*)')
+      .eq('user_id', user.id);
+
+    if (membershipError || !memberships || memberships.length === 0) {
+      console.error('Failed to get user organizations:', membershipError);
+      return Response.json({
+        error: 'User not associated with any organization'
+      }, { status: 403 });
+    }
+
+    // Get the agent and verify it belongs to one of user's organizations
     const { data: agent, error: agentError } = await supabase
       .from('voice_agents')
       .select('*')
-      .eq('user_id', user.id)
-      .eq('agent_id', agentId)
-      .single();
+      .eq('agent_id', agentId);
 
-    if (agentError || !agent) {
-      console.error('Agent not found or access denied:', agentError);
+    if (agentError || !agent || agent.length === 0) {
+      console.error('Agent not found:', agentError);
       return Response.json({
-        error: 'Agent not found or access denied'
+        error: 'Agent not found'
       }, { status: 404 });
     }
+
+    const agentData = agent[0];
+
+    // Check if user has permission to update this agent
+    const userMembership = memberships.find(m => m.organization_id === agentData.organization_id);
+    
+    if (!userMembership) {
+      return Response.json({
+        error: 'Access denied: Agent belongs to different organization'
+      }, { status: 403 });
+    }
+
+    // Check role permissions - owners/admins can update any agent, members can only update agents they created
+    const canUpdate = userMembership.role === 'owner' || 
+                     userMembership.role === 'admin' || 
+                     (userMembership.role === 'member' && agentData.user_id === user.id);
+
+    if (!canUpdate) {
+      return Response.json({
+        error: 'Insufficient permissions to update this agent'
+      }, { status: 403 });
+    }
+
+    console.log('Agent update permissions verified:', {
+      organizationId: agentData.organization_id,
+      userRole: userMembership.role,
+      canUpdate: true
+    });
 
     // Prepare VAPI update payload
     const vapiUpdate: VAPIAssistantUpdate = {};
@@ -113,7 +152,7 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     if (voicePreference || speechRate) {
       vapiUpdate.voice = {
         provider: '11labs',
-        voiceId: voicePreference ? mapVoicePreference(voicePreference) : mapVoicePreference(agent.voice_preference)
+        voiceId: voicePreference ? mapVoicePreference(voicePreference) : mapVoicePreference(agentData.voice_preference)
       };
       
       // Add speech rate if provided
@@ -138,8 +177,8 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
 
     // Update system prompt based on voice tone or custom prompt
     if (voiceTone || systemPrompt) {
-      const currentContent = agent.scraped_content || '';
-      const agentDomain = domain || agent.domain;
+      const currentContent = agentData.scraped_content || '';
+      const agentDomain = domain || agentData.domain;
       
       let newSystemPrompt = systemPrompt;
       
@@ -211,7 +250,7 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     }
 
     if (systemPrompt || voiceTone) {
-      dbUpdate.system_prompt = vapiUpdate.model?.messages[0]?.content || agent.system_prompt;
+      dbUpdate.system_prompt = vapiUpdate.model?.messages[0]?.content || agentData.system_prompt;
     }
 
     if (speechRate) {
@@ -225,7 +264,7 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     const { error: updateError } = await supabase
       .from('voice_agents')
       .update(dbUpdate)
-      .eq('user_id', user.id)
+      .eq('organization_id', agentData.organization_id)
       .eq('agent_id', agentId);
 
     if (updateError) {
@@ -239,6 +278,7 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     console.log('Voice agent updated successfully:', {
       agentId,
       assistantId,
+      organizationId: agentData.organization_id,
       userId: user.id,
       updatedFields: Object.keys(dbUpdate)
     });

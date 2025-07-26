@@ -406,23 +406,75 @@ export function TeamProvider({ children }: TeamProviderProps) {
       setError(null);
 
       // Generate invitation token and set expiry (7 days)
+      const token = crypto.randomUUID();
       const expiresAt = new Date();
       expiresAt.setDate(expiresAt.getDate() + 7);
 
-      await apiCall('/organization_invitations', {
+      // Create invitation in database
+      console.log('Creating invitation with data:', {
+        organization_id: currentOrganization.id,
+        email,
+        role,
+        invited_by: user.id,
+        token,
+        expires_at: expiresAt.toISOString(),
+      });
+
+      const invitationData = await apiCall('/organization_invitations', {
         method: 'POST',
+        headers: {
+          'Prefer': 'return=representation'
+        },
         body: JSON.stringify({
           organization_id: currentOrganization.id,
           email,
           role,
           invited_by: user.id,
-          token: crypto.randomUUID(), // Simple token for now
+          token,
           expires_at: expiresAt.toISOString(),
         }),
       });
 
-      // TODO: Send invitation email
-      console.log(`Invitation sent to ${email} for role ${role}`);
+      console.log('Invitation created - raw response:', invitationData);
+      console.log('Invitation created - type:', typeof invitationData);
+      console.log('Invitation created - is array:', Array.isArray(invitationData));
+
+      // Send invitation email
+      try {
+        const invitationId = invitationData?.[0]?.id || invitationData?.id;
+        console.log('Sending email for invitation ID:', invitationId);
+        console.log('Full invitation data:', invitationData);
+
+        const emailResponse = await fetch('/api/send-invitation-email', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${session?.access_token}`
+          },
+          body: JSON.stringify({
+            invitationId,
+            organizationName: currentOrganization.name,
+            inviterName: user.user_metadata?.full_name || user.email,
+            inviterEmail: user.email,
+            recipientEmail: email,
+            recipientRole: role,
+            invitationToken: token
+          })
+        });
+
+        if (!emailResponse.ok) {
+          const errorData = await emailResponse.json();
+          console.warn('Failed to send invitation email:', errorData);
+          // Don't fail the whole operation if email fails
+          setError(`Invitation created successfully, but failed to send email: ${errorData.message || 'Unknown error'}`);
+        } else {
+          const emailResult = await emailResponse.json();
+          console.log('Invitation email sent successfully:', emailResult);
+        }
+      } catch (emailError) {
+        console.warn('Error sending invitation email:', emailError);
+        setError(`Invitation created successfully, but failed to send email: ${emailError instanceof Error ? emailError.message : 'Unknown error'}`);
+      }
       
       await loadInvitations();
     } catch (err) {
@@ -493,23 +545,41 @@ export function TeamProvider({ children }: TeamProviderProps) {
 
   // Accept invitation
   const acceptInvitation = async (token: string) => {
-    if (!user?.id) return;
+    if (!user?.id || !session?.access_token) {
+      throw new Error('User not authenticated');
+    }
 
     try {
       setError(null);
-      await apiCall(`/organization_invitations?token=eq.${token}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          accepted_at: new Date().toISOString(),
-          accepted_by: user.id,
-        }),
+      
+      const response = await fetch('/api/accept-invitation', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
+        },
+        body: JSON.stringify({ token })
       });
 
-      // Reload user organizations
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Failed to accept invitation');
+      }
+
+      const data = await response.json();
+      console.log('Invitation accepted successfully:', data);
+
+      // Clear any pending invitation from localStorage
+      localStorage.removeItem('pendingInvitation');
+
+      // Reload data to reflect the new organization membership
       await loadUserOrganizations();
+      
+      return data;
     } catch (err) {
       console.error('Error accepting invitation:', err);
       setError(err instanceof Error ? err.message : 'Failed to accept invitation');
+      throw err;
     }
   };
 

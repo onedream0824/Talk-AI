@@ -20,6 +20,10 @@ import { handleVapiCalls } from './handlers/vapiCalls';
 import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
 import { handleStripeCustomerPortal } from './handlers/stripeCustomerPortal';
+import { sendInvitationEmail } from './handlers/sendInvitationEmail';
+import { handleSendGridWebhook } from './handlers/sendgridWebhook';
+import { acceptInvitation } from './handlers/acceptInvitation';
+import { getInvitation } from './handlers/getInvitation';
 
 // Export Durable Objects
 export { AgentConfig } from './durable-objects/AgentConfig';
@@ -161,6 +165,48 @@ export default {
 			if (url.pathname === '/api/stripe/webhook' && request.method === 'POST') {
 		// Webhooks don't need CORS headers (server-to-server communication)
 		return await handleStripeWebhook(request, env);
+	}
+	
+	// SendGrid invitation email endpoint
+	if (url.pathname === '/api/send-invitation-email' && request.method === 'POST') {
+		const response = await sendInvitationEmail(request, env);
+		
+		// Add CORS headers to response
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		
+		return response;
+	}
+	
+	// SendGrid webhook endpoint
+	if (url.pathname === '/api/sendgrid/webhook' && request.method === 'POST') {
+		// Webhooks don't need CORS headers (server-to-server communication)
+		return await handleSendGridWebhook(request, env);
+	}
+	
+	// Accept invitation endpoint
+	if (url.pathname === '/api/accept-invitation' && request.method === 'POST') {
+		const response = await acceptInvitation(request, env);
+		
+		// Add CORS headers to response
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		
+		return response;
+	}
+	
+	// Get invitation details endpoint
+	if (url.pathname === '/api/get-invitation' && request.method === 'GET') {
+		const response = await getInvitation(request, env);
+		
+		// Add CORS headers to response
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		
+		return response;
 	}
 	
 	// 🧪 TEST ENDPOINT: Activate agent for testing  

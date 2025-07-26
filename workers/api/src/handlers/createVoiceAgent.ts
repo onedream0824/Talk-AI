@@ -48,42 +48,65 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     const { data: { user }, error: authError } = await supabase.auth.getUser(jwt);
     
     if (authError || !user) {
-      console.error('Auth verification failed:', authError);
+      console.error('JWT verification failed:', authError);
       return Response.json({ 
-        error: 'Invalid or expired authentication token' 
+        error: 'Authentication failed' 
       }, { status: 401 });
     }
 
-    // Ensure the userEmail matches the authenticated user
-    if (user.email !== userEmail) {
-      console.error('Email mismatch:', { authEmail: user.email, requestEmail: userEmail });
+    console.log('Authenticated user verified:', user.email);
+
+    // Get user's organization (use primary organization)
+    const { data: memberships, error: membershipError } = await supabase
+      .from('organization_members')
+      .select('organization_id, role, organization:organizations(*)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true }) // Get the first (primary) organization
+      .limit(1);
+
+    if (membershipError || !memberships || memberships.length === 0) {
+      console.error('Failed to get user organization:', membershipError);
       return Response.json({ 
-        error: 'User email mismatch with authentication token' 
+        error: 'User not associated with any organization' 
       }, { status: 403 });
     }
 
-    console.log('Creating agent for authenticated user:', user.email);
+    const membership = memberships[0];
+    const organization = membership.organization;
+    const userRole = membership.role;
 
-    // Check if agent already exists for this user/domain combination
-    const { data: existingAgent } = await supabase
-      .from('voice_agents')
-      .select('agent_id, vapi_assistant_id, widget_code, first_message, status')
-      .eq('user_id', user.id)
-      .eq('domain', domain)
-      .single();
-
-    if (existingAgent) {
-      console.log('Agent already exists for user/domain:', existingAgent.agent_id);
+    // Check permissions - only owners and admins can create agents
+    if (userRole !== 'owner' && userRole !== 'admin') {
       return Response.json({ 
-        success: true,
-        agentId: existingAgent.agent_id,
-        assistantId: existingAgent.vapi_assistant_id,
-        domain: domain,
-        widgetCode: existingAgent.widget_code,
-        firstMessage: existingAgent.first_message,
-        status: existingAgent.status,
-        message: 'Agent already exists for this domain'
-      });
+        error: 'Insufficient permissions to create voice agents' 
+      }, { status: 403 });
+    }
+
+    console.log('Organization verified:', {
+      organizationId: organization.id,
+      organizationName: organization.name,
+      userRole
+    });
+
+    // Validate domain isn't already in use by this organization
+    const { data: existingAgents, error: checkError } = await supabase
+      .from('voice_agents')
+      .select('domain')
+      .eq('organization_id', organization.id)
+      .eq('domain', domain)
+      .limit(1);
+
+    if (checkError) {
+      console.error('Failed to check existing agents:', checkError);
+      return Response.json({ 
+        error: 'Failed to validate domain' 
+      }, { status: 500 });
+    }
+
+    if (existingAgents && existingAgents.length > 0) {
+      return Response.json({ 
+        error: 'Domain already has a voice agent in this organization' 
+      }, { status: 409 });
     }
 
     // Generate unique agent ID
@@ -199,7 +222,8 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
         agent_id: agentId,
         vapi_assistant_id: assistantId,
         domain: domain,
-        user_id: user.id, // Always use authenticated user ID
+        organization_id: organization.id, // Use organization ID instead of user ID
+        user_id: user.id, // Keep user_id for tracking who created it
         voice_preference: voicePreference,
         plan: plan,
         customer_name: userName,
