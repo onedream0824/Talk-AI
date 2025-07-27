@@ -28,8 +28,8 @@ END $$;
 DROP POLICY IF EXISTS "Users can delete their agent usage" ON agent_usage;
 CREATE POLICY "Users can delete their agent usage" ON agent_usage
   FOR DELETE USING (
-    assistant_id IN (
-      SELECT vapi_assistant_id FROM voice_agents WHERE user_id = auth.uid()
+    agent_id IN (
+      SELECT agent_id FROM voice_agents WHERE user_id = auth.uid()
     )
   );
 
@@ -53,8 +53,8 @@ BEGIN
   END IF;
   
   -- Delete related data in correct order (child tables first)
-  DELETE FROM agent_usage WHERE assistant_id IN (
-    SELECT vapi_assistant_id FROM voice_agents WHERE user_id = user_id_to_delete
+  DELETE FROM agent_usage WHERE agent_id IN (
+    SELECT agent_id FROM voice_agents WHERE user_id = user_id_to_delete
   );
   
   DELETE FROM call_records WHERE user_id = user_id_to_delete;

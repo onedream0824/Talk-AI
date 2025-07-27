@@ -136,200 +136,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         console.warn('AuthProvider: Profile upsert failed, continuing anyway:', profileErr);
       }
 
-      // Handle routing based on auth flow
+      // Simple routing logic - let database trigger handle organizations
       const { authFlow } = store.userData;
       const currentPath = window.location.pathname;
-      const urlParams = new URLSearchParams(window.location.search);
-      const invitationToken = urlParams.get('invitation') || localStorage.getItem('pendingInvitation');
       
-      console.log('AuthProvider: Routing analysis:', {
+      console.log('AuthProvider: Simple routing analysis:', {
         authFlow,
         currentPath,
-        invitationToken,
-        isSignInFlow: authFlow === 'login'
+        userEmail: user.email
       });
       
-      // Check if this is an invitation-based signup
-      if (invitationToken && authFlow === 'onboarding') {
-        console.log('AuthProvider: Invitation-based signup detected, accepting invitation and redirecting to dashboard');
-        
-        const acceptInvitationWithRetry = async (retries = 3) => {
-          for (let attempt = 1; attempt <= retries; attempt++) {
-            try {
-              // Wait a bit for session to be fully available
-              if (attempt > 1) {
-                await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
-              }
-              
-              const currentSession = await supabase.auth.getSession();
-              const accessToken = currentSession.data.session?.access_token;
-              
-              if (!accessToken) {
-                console.log(`AuthProvider: No access token available, attempt ${attempt}/${retries}`);
-                if (attempt === retries) throw new Error('No access token available');
-                continue;
-              }
-
-              const response = await fetch('/api/accept-invitation', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${accessToken}`
-                },
-                body: JSON.stringify({ token: invitationToken })
-              });
-
-              if (response.ok) {
-                console.log('AuthProvider: Invitation accepted successfully');
-                // Clear the invitation from URL and localStorage
-                localStorage.removeItem('pendingInvitation');
-                window.history.replaceState({}, '', '/dashboard/team');
-                setTimeout(() => {
-                  window.location.href = '/dashboard/team';
-                }, 100);
-                return true;
-              } else {
-                const errorData = await response.json();
-                console.error('AuthProvider: Failed to accept invitation:', errorData);
-                if (attempt === retries) throw new Error(errorData.error || 'Failed to accept invitation');
-              }
-            } catch (err) {
-              console.error(`AuthProvider: Error accepting invitation (attempt ${attempt}/${retries}):`, err);
-              if (attempt === retries) throw err;
-            }
-          }
-          return false;
-        };
-        
-        try {
-          await acceptInvitationWithRetry();
-        } catch (invitationErr) {
-          console.error('AuthProvider: All invitation attempts failed, falling back to normal onboarding');
-          // Fall back to normal onboarding flow
-          if (currentPath !== '/lookup') {
-            setTimeout(() => {
-              window.location.href = '/lookup';
-            }, 100);
-          }
-        }
-        
-        return; // Exit early since we're handling invitation flow
-      }
-      
       if (authFlow === 'login') {
-        // Sign-in flow - check for invitation token first
-        if (invitationToken) {
-          console.log('AuthProvider: Invitation token detected during sign-in, accepting invitation');
-          
-          try {
-            const currentSession = await supabase.auth.getSession();
-            const accessToken = currentSession.data.session?.access_token;
-            
-            if (!accessToken) {
-              console.error('AuthProvider: No access token available during sign-in');
-              // Continue with normal flow
-            } else {
-              const response = await fetch('/api/accept-invitation', {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${accessToken}`
-                },
-                body: JSON.stringify({ token: invitationToken })
-              });
-
-              if (response.ok) {
-                console.log('AuthProvider: Invitation accepted successfully during sign-in');
-                // Clear the invitation from URL and localStorage
-                localStorage.removeItem('pendingInvitation');
-                window.history.replaceState({}, '', '/dashboard/team');
-                setTimeout(() => {
-                  window.location.href = '/dashboard/team';
-                }, 100);
-                return; // Exit early
-              } else {
-                const errorData = await response.json();
-                console.error('AuthProvider: Failed to accept invitation during sign-in:', errorData);
-              }
-            }
-          } catch (invitationErr) {
-            console.error('AuthProvider: Error accepting invitation during sign-in:', invitationErr);
-          }
+        // Sign-in flow - redirect to dashboard
+        console.log('AuthProvider: Sign-in flow, redirecting to dashboard');
+        if (currentPath !== '/dashboard') {
+          setTimeout(() => {
+            window.location.href = '/dashboard';
+          }, 100);
         }
-        
-        // Normal sign-in flow - check if user has existing agents
-        console.log('AuthProvider: Sign-in flow detected, checking for existing agents');
-        
-        try {
-          const { data: existingAgents } = await supabase
-            .from('voice_agents')
-            .select('agent_id, domain, status')
-            .eq('user_id', user.id)
-            .limit(1);
-
-          if (existingAgents && existingAgents.length > 0) {
-            // User has existing agents - redirect to dashboard
-            console.log('AuthProvider: Sign-in user has agents, redirecting to dashboard');
-            if (currentPath !== '/dashboard') {
-              setTimeout(() => {
-                window.location.href = '/dashboard';
-              }, 100);
-            }
-          } else {
-            // User has no agents - send to onboarding
-            console.log('AuthProvider: Sign-in user has no agents, sending to onboarding');
-            if (currentPath !== '/lookup') {
-              setTimeout(() => {
-                window.location.href = '/lookup';
-              }, 100);
-            }
-          }
-        } catch (agentsErr) {
-          console.warn('AuthProvider: Error checking agents, defaulting to dashboard:', agentsErr);
-          if (currentPath !== '/dashboard') {
-            setTimeout(() => {
-              window.location.href = '/dashboard';
-            }, 100);
-          }
-        }
-      } else if (authFlow === 'onboarding') {
-        // Sign-up flow - let user continue with onboarding
-        console.log('AuthProvider: Sign-up onboarding flow - staying put for user to continue');
       } else {
-        // Legacy/unknown flow - check for existing agents
-        console.log('AuthProvider: Legacy flow, checking for existing agents');
-        try {
-          const { data: existingAgents } = await supabase
-            .from('voice_agents')
-            .select('agent_id')
-            .eq('user_id', user.id)
-            .limit(1);
-
-          if (existingAgents && existingAgents.length > 0) {
-            if (currentPath !== '/dashboard') {
-              setTimeout(() => {
-                window.location.href = '/dashboard';
-              }, 100);
-            }
-          } else {
-            if (currentPath !== '/lookup') {
-              setTimeout(() => {
-                window.location.href = '/lookup';
-              }, 100);
-            }
-          }
-        } catch (err) {
-          console.warn('AuthProvider: Error in legacy flow, defaulting to lookup:', err);
-          if (currentPath !== '/lookup') {
-            setTimeout(() => {
-              window.location.href = '/lookup';
-            }, 100);
-          }
+        // Sign-up flow - continue to lookup/onboarding
+        console.log('AuthProvider: Sign-up flow, continuing to onboarding');
+        if (currentPath !== '/lookup') {
+          setTimeout(() => {
+            window.location.href = '/lookup';
+          }, 100);
         }
       }
-      
+
     } catch (error) {
-      console.error('AuthProvider: Error handling authenticated user:', error);
+      console.error('AuthProvider: Error in handleAuthenticatedUser:', error);
     } finally {
       setIsHandlingAuth(false);
     }

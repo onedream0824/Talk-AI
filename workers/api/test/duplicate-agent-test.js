@@ -10,7 +10,7 @@
 const { createClient } = require('@supabase/supabase-js');
 
 // Test configuration
-const SUPABASE_URL = process.env.SUPABASE_URL || 'https://nareubojkuivflqutwxf.supabase.co';
+const SUPABASE_URL = process.env.SUPABASE_URL || 'https://sumjdvqjrozajfzqvmlx.supabase.co';
 const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY;
 const WORKER_URL = process.env.WORKER_URL || 'http://localhost:8787';
 
