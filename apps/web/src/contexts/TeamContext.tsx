@@ -61,14 +61,15 @@ interface TeamContextType {
   members: OrganizationMember[];
   invitations: OrganizationInvitation[];
   isLoading: boolean;
+  isInviting: boolean;
   error: string | null;
 
   // Organization management
   loadUserOrganizations: () => Promise<void>;
   switchOrganization: (organizationId: string, orgObject?: any) => Promise<void>;
   createOrganization: (data: { name: string; slug: string }) => Promise<Organization>;
-  updateOrganization: (data: Partial<Organization>) => Promise<void>;
-  deleteOrganization: () => Promise<void>;
+  updateOrganization: (organizationId: string, updates: Partial<Organization>) => Promise<void>;
+  deleteOrganization: (organizationId: string) => Promise<void>;
 
   // Member management
   loadMembers: () => Promise<void>;
@@ -618,7 +619,7 @@ export function TeamProvider({ children }: TeamProviderProps) {
   const value: TeamContextType = {
     currentOrganization,
     // setCurrentOrganization, // This is now managed by DashboardContext
-    currentUserRole,
+    currentUserRole: currentUserRole as UserRole | null,
     userOrganizations,
     loadUserOrganizations,
     switchOrganization,
@@ -648,10 +649,4 @@ export function TeamProvider({ children }: TeamProviderProps) {
   return <TeamContext.Provider value={value}>{children}</TeamContext.Provider>;
 }
 
-// Ensure all types are properly exported
-export type { 
-  UserRole,
-  Organization, 
-  OrganizationMember, 
-  OrganizationInvitation 
-}; 
+// Types are already exported at the top of the file 

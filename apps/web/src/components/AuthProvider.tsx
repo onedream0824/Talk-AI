@@ -30,10 +30,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const store = useOnboardingStore.getState();
       const { authFlow, intendedDestination } = store.userData;
       
+      // Check for pending invitation first
+      const pendingInvitation = localStorage.getItem('pendingInvitation');
+      
       // Determine redirect URL based on auth flow
       let redirectUrl = '/lookup'; // Default for sign-up flow
       
-      if (authFlow === 'login') {
+      if (pendingInvitation) {
+        // If there's a pending invitation, redirect back to the invitation page
+        redirectUrl = `/invite/${pendingInvitation}`;
+        console.log('AuthProvider: OAuth redirect for invitation:', pendingInvitation);
+      } else if (authFlow === 'login') {
         redirectUrl = '/dashboard'; // Sign-in flow goes to dashboard
       } else if (authFlow === 'onboarding' && intendedDestination) {
         redirectUrl = intendedDestination; // Use intended destination for onboarding
@@ -202,6 +209,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       }
 
+      // CHECK FOR PENDING INVITATIONS FIRST
+      const pendingInvitation = localStorage.getItem('pendingInvitation');
+      if (pendingInvitation) {
+        console.log('AuthProvider: Found pending invitation, processing:', pendingInvitation);
+        
+        // Don't clear the token yet - let InvitationAcceptancePage handle it
+        // localStorage.removeItem('pendingInvitation');
+        
+        // Redirect to invitation acceptance page to process the invitation
+        console.log('AuthProvider: Redirecting to invitation acceptance for automatic processing');
+        
+        // Set flag to indicate this is from a recent OAuth flow
+        sessionStorage.setItem('recentOAuthFlow', 'true');
+        
+        setTimeout(() => {
+          window.location.href = `/invite/${pendingInvitation}`;
+        }, 100);
+        return; // Exit early, don't do normal routing
+      }
+
       // Simple routing logic - let database trigger handle organizations
       const { authFlow } = store.userData;
       const currentPath = window.location.pathname;
@@ -280,10 +307,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setUser(session?.user ?? null);
         setIsLoading(false);
         
-        // Handle auth events (but not initial SIGNED_IN if we already handled it)
-        if (event === 'SIGNED_IN' && session?.user && !isInitialAuthHandled.current) {
-          isInitialAuthHandled.current = true;
-          await handleAuthenticatedUser(session.user);
+        // Handle auth events
+        if (event === 'SIGNED_IN' && session?.user) {
+          // Always check for pending invitations on any sign-in
+          const pendingInvitation = localStorage.getItem('pendingInvitation');
+          console.log('AuthProvider: SIGNED_IN event debug:', {
+            userEmail: session.user.email,
+            hasPendingInvitation: !!pendingInvitation,
+            pendingInvitationToken: pendingInvitation,
+            isInitialAuthHandled: isInitialAuthHandled.current,
+            currentUrl: window.location.href
+          });
+          
+          if (pendingInvitation) {
+            // If there's a pending invitation, always process it regardless of initial auth flag
+            console.log('AuthProvider: SIGNED_IN with pending invitation, processing...');
+            isInitialAuthHandled.current = true; // Mark as handled after invitation processing
+            await handleAuthenticatedUser(session.user);
+          } else if (!isInitialAuthHandled.current) {
+            // Only handle initial auth if no pending invitation and not already handled
+            isInitialAuthHandled.current = true;
+            await handleAuthenticatedUser(session.user);
+          }
         } else if (event === 'SIGNED_OUT') {
           console.log('AuthProvider: User signed out');
           isInitialAuthHandled.current = false;

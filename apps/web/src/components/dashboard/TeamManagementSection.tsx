@@ -202,7 +202,7 @@ export default function TeamManagementSection() {
               >
                 <div className="font-medium text-gray-900 dark:text-gray-100">{org.name}</div>
                 <div className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-                  {getRoleBadge(org.userRole)}
+                  {currentUserRole && getRoleBadge(currentUserRole)}
                 </div>
               </button>
             ))}

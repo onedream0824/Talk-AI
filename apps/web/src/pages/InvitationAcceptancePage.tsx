@@ -47,6 +47,48 @@ export default function InvitationAcceptancePage() {
     loadInvitationDetails();
   }, [token]);
 
+  // Auto-accept invitation for authenticated users coming from OAuth redirect
+  useEffect(() => {
+    const autoAcceptInvitation = async () => {
+      // Only auto-accept if:
+      // 1. User is authenticated
+      // 2. Invitation is loaded and valid
+      // 3. Emails match
+      // 4. User just came from OAuth (check if we're on OAuth callback or recent auth)
+      if (
+        user && 
+        invitation && 
+        invitation.status === 'pending' && 
+        user.email === invitation.email &&
+        !accepting &&
+        !success
+      ) {
+        // Check if this looks like a recent OAuth flow or if there's a pending invitation
+        const isRecentAuth = window.location.search.includes('code=') || 
+                           sessionStorage.getItem('recentOAuthFlow') === 'true' ||
+                           localStorage.getItem('pendingInvitation') === token;
+        
+        if (isRecentAuth) {
+          console.log('InvitationAcceptancePage: Auto-accepting invitation for authenticated user from OAuth');
+          
+          // Mark that we're processing to prevent duplicate calls
+          sessionStorage.setItem('recentOAuthFlow', 'false');
+          
+          // Automatically accept the invitation
+          handleAcceptInvitation();
+        }
+      }
+    };
+
+    // Small delay to ensure all states are properly set
+    // Use longer delay for OAuth callbacks to ensure auth completes
+    const isOAuthCallback = window.location.search.includes('code=');
+    const delay = isOAuthCallback ? 1500 : 500;
+    
+    const timer = setTimeout(autoAcceptInvitation, delay);
+    return () => clearTimeout(timer);
+  }, [user, invitation, accepting, success, token]);
+
   const loadInvitationDetails = async () => {
     try {
       setLoading(true);
@@ -127,11 +169,16 @@ export default function InvitationAcceptancePage() {
   };
 
   if (loading) {
+    // Check if we're in OAuth callback mode
+    const isOAuthCallback = window.location.search.includes('code=');
+    
     return (
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900 flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-300">Loading invitation...</p>
+          <p className="text-gray-600 dark:text-gray-300">
+            {isOAuthCallback ? 'Completing sign in...' : 'Loading invitation...'}
+          </p>
         </div>
       </div>
     );

@@ -24,6 +24,7 @@ import DashboardConversationsPage from './pages/DashboardConversationsPage';
 import DashboardTeamPage from './pages/DashboardTeamPage';
 import DashboardSettingsPage from './pages/DashboardSettingsPage';
 import InvitationAcceptancePage from './pages/InvitationAcceptancePage';
+import InvitationAuthRedirect from './components/InvitationAuthRedirect';
 
 function App() {
   return (
@@ -159,6 +160,16 @@ function App() {
             <Route 
               path="/invite/:token" 
               element={<InvitationAcceptancePage />} 
+            />
+            
+            {/* Invitation OAuth redirect routes */}
+            <Route 
+              path="/sign-in" 
+              element={<InvitationAuthRedirect type="signin" />} 
+            />
+            <Route 
+              path="/sign-up" 
+              element={<InvitationAuthRedirect type="signup" />} 
             />
             
             {/* Legacy dashboard route (keep for backward compatibility) */}

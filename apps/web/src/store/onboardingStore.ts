@@ -53,6 +53,7 @@ export interface UserData {
   onboardingSessionId?: string; // Session tracking for this onboarding flow
   authFlow?: 'onboarding' | 'login'; // Track if this is new signup or returning user
   intendedDestination?: string; // Where to go after auth completes
+  invitationToken?: string; // Team invitation token for post-auth processing
   
   // Legacy fields (for backward compatibility during migration)
   tempUserId?: string;          // DEPRECATED: Remove after migration
