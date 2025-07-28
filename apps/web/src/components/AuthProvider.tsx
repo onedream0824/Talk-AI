@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useRef } from 'react';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
 import type { User, Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 
@@ -18,6 +18,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isHandlingAuth, setIsHandlingAuth] = useState(false);
   const isInitialAuthHandled = useRef(false);
+  const isProcessing = useRef(false);
 
   // Sign in with Google OAuth
   const signIn = async () => {
@@ -94,15 +95,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   // Handle successful authentication and routing
-  const handleAuthenticatedUser = async (user: User) => {
-    // Prevent double execution
-    if (isHandlingAuth) {
-      console.log('AuthProvider: Already handling auth, skipping duplicate call');
+  const handleAuthenticatedUser = useCallback(async (user: User) => {
+    // Prevent multiple simultaneous executions with user-specific key
+    const userKey = `processing_${user.id}`;
+    if (isProcessing.current || (window as any)[userKey]) {
+      console.log('AuthProvider: Already processing, skipping duplicate call for:', user.email);
       return;
     }
     
-    setIsHandlingAuth(true);
-    console.log('AuthProvider: Starting handleAuthenticatedUser');
+    console.log('AuthProvider: Starting handleAuthenticatedUser for:', user.email);
+    isProcessing.current = true;
+    (window as any)[userKey] = true;
     
     try {
       console.log('AuthProvider: Handling authenticated user:', user.email);
@@ -114,26 +117,89 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Set authenticated user in onboarding store
       store.setAuthenticatedUser(user.id, user.email || '');
       
-      // Create or update user profile in Supabase
-      try {
-        const { error: profileError } = await supabase
-          .from('user_profiles')
-          .upsert({
-            id: user.id,
-            email: user.email || '',
-            full_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
-            updated_at: new Date().toISOString()
-          }, {
-            onConflict: 'id'
-          });
+      // Skip problematic profile upsert - let database trigger handle it
+      console.log('AuthProvider: Skipping profile upsert, checking organization directly');
 
+      // Small delay to let DashboardContext load first and potentially find existing organization
+      await new Promise(resolve => setTimeout(resolve, 100));
+      console.log('AuthProvider: After delay, proceeding with organization check');
+
+      // MAIN FIX: Ensure user has organization
+      try {
+        console.log('AuthProvider: Checking if user has organization...');
+        
+        // Add timeout to prevent hanging (reduced to 1 second for existing users)
+        const orgCheckPromise = supabase
+          .from('user_profiles')
+          .select('current_organization_id')
+          .eq('id', user.id)
+          .single();
+          
+        const timeoutPromise = new Promise((_, reject) => 
+          setTimeout(() => reject(new Error('Organization check timeout')), 1000)
+        );
+        
+        const { data: profile, error: profileError } = await Promise.race([orgCheckPromise, timeoutPromise]) as any;
+        
+        console.log('AuthProvider: Organization check result:', { profile, profileError });
+        
         if (profileError) {
-          console.warn('AuthProvider: User profile upsert warning:', profileError);
-        } else {
-          console.log('AuthProvider: User profile created/updated successfully');
+          console.warn('AuthProvider: Profile query error:', profileError);
+          // Try to create organization anyway if profile query fails
+          console.log('AuthProvider: Profile query failed, creating organization anyway...');
         }
-      } catch (profileErr) {
-        console.warn('AuthProvider: Profile upsert failed, continuing anyway:', profileErr);
+          
+        if (!profile?.current_organization_id) {
+          console.log('AuthProvider: User missing organization, creating one...');
+          
+          // Create organization using database function with detailed logging
+          console.log('AuthProvider: Calling create_user_organization RPC...');
+          const orgCreationStart = Date.now();
+          
+          const { data: orgResult, error: orgError } = await supabase.rpc('create_user_organization', {
+            p_user_id: user.id,
+            p_user_email: user.email || '',
+            p_user_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User'
+          });
+          
+          const orgCreationTime = Date.now() - orgCreationStart;
+          console.log('AuthProvider: RPC completed in', orgCreationTime, 'ms');
+          console.log('AuthProvider: Organization creation result:', { orgResult, orgError });
+          
+          if (orgError) {
+            console.error('AuthProvider: Failed to create organization:', orgError);
+          } else {
+            console.log('AuthProvider: Organization created successfully:', orgResult);
+          }
+        } else {
+          console.log('AuthProvider: User already has organization:', profile.current_organization_id);
+        }
+      } catch (orgErr) {
+        console.error('AuthProvider: Organization check/creation failed:', orgErr);
+        
+        // Last resort: try to create organization without checking
+        try {
+          console.log('AuthProvider: Last resort - creating organization without profile check...');
+          const lastResortStart = Date.now();
+          
+          const { data: orgResult, error: orgError } = await supabase.rpc('create_user_organization', {
+            p_user_id: user.id,
+            p_user_email: user.email || '',
+            p_user_name: user.user_metadata?.full_name || user.email?.split('@')[0] || 'User'
+          });
+          
+          const lastResortTime = Date.now() - lastResortStart;
+          console.log('AuthProvider: Last resort completed in', lastResortTime, 'ms');
+          console.log('AuthProvider: Last resort creation result:', { orgResult, orgError });
+          
+          if (orgError) {
+            console.error('AuthProvider: Last resort failed with error:', orgError);
+          } else {
+            console.log('AuthProvider: Last resort organization created:', orgResult);
+          }
+        } catch (lastResortErr) {
+          console.error('AuthProvider: Last resort failed with exception:', lastResortErr);
+        }
       }
 
       // Simple routing logic - let database trigger handle organizations
@@ -167,9 +233,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch (error) {
       console.error('AuthProvider: Error in handleAuthenticatedUser:', error);
     } finally {
-      setIsHandlingAuth(false);
+      isProcessing.current = false;
+      // Also clear user-specific flag
+      const userKey = `processing_${user.id}`;
+      delete (window as any)[userKey];
     }
-  };
+  }, []);
 
   // Initialize auth state and listen for changes
   useEffect(() => {
