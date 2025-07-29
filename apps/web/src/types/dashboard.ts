@@ -24,5 +24,70 @@ interface AgentSettings {
   language?: string;
 }
 
+// Content Management Types
+interface ContentPage {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  title: string;
+  slug: string;
+  path: string;
+  content: string;
+  content_type: 'text' | 'markdown' | 'html';
+  excerpt?: string;
+  source_type: 'scraped' | 'manual' | 'uploaded' | 'generated';
+  source_url?: string;
+  source_file_name?: string;
+  status: 'active' | 'draft' | 'archived';
+  is_primary: boolean;
+  priority: number;
+  include_in_training: boolean;
+  training_weight: number;
+  created_at: string;
+  updated_at: string;
+  last_accessed_at: string;
+  latest_version?: number;
+}
+
+interface ContentFile {
+  id: string;
+  organization_id: string;
+  user_id: string;
+  content_page_id?: string;
+  file_name: string;
+  original_name: string;
+  file_type: string;
+  file_size: number;
+  file_extension: string;
+  storage_path: string;
+  storage_bucket: string;
+  extracted_text?: string;
+  processing_status: 'pending' | 'processing' | 'completed' | 'failed';
+  processing_error?: string;
+  content_type: 'document' | 'image' | 'video' | 'audio' | 'other';
+  include_in_training: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+interface ContentVersion {
+  id: string;
+  content_page_id: string;
+  user_id: string;
+  version_number: number;
+  title: string;
+  content: string;
+  content_type: string;
+  change_summary?: string;
+  change_type: 'create' | 'edit' | 'restore' | 'import';
+  created_at: string;
+}
+
 // Export the types
-export type { DashboardSection, AgentSettings }; 
+export type { 
+  DashboardSection, 
+  AgentSettings, 
+  ContentPage, 
+  ContentFile, 
+  ContentVersion 
+}; 

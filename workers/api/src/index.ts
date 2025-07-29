@@ -24,6 +24,14 @@ import { sendInvitationEmail } from './handlers/sendInvitationEmail';
 import { handleSendGridWebhook } from './handlers/sendgridWebhook';
 import { acceptInvitation } from './handlers/acceptInvitation';
 import { getInvitation } from './handlers/getInvitation';
+import { 
+  getContentPages, 
+  getContentPage, 
+  createContentPage, 
+  updateContentPage, 
+  deleteContentPage,
+  getContentFiles 
+} from './handlers/contentManagement';
 
 // Export Durable Objects
 export { AgentConfig } from './durable-objects/AgentConfig';
@@ -206,6 +214,62 @@ export default {
 			response.headers.set(key, value);
 		});
 		
+		return response;
+	}
+
+	// Content Management Endpoints
+	
+	// Get all content pages
+	if (url.pathname === '/api/content/pages' && request.method === 'GET') {
+		const response = await getContentPages(request, env);
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		return response;
+	}
+
+	// Get single content page
+	if (url.pathname === '/api/content/page' && request.method === 'GET') {
+		const response = await getContentPage(request, env);
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		return response;
+	}
+
+	// Create content page
+	if (url.pathname === '/api/content/page' && request.method === 'POST') {
+		const response = await createContentPage(request, env);
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		return response;
+	}
+
+	// Update content page
+	if (url.pathname === '/api/content/page' && request.method === 'PUT') {
+		const response = await updateContentPage(request, env);
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		return response;
+	}
+
+	// Delete content page
+	if (url.pathname === '/api/content/page' && request.method === 'DELETE') {
+		const response = await deleteContentPage(request, env);
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
+		return response;
+	}
+
+	// Get content files
+	if (url.pathname === '/api/content/files' && request.method === 'GET') {
+		const response = await getContentFiles(request, env);
+		Object.entries(corsHeaders).forEach(([key, value]) => {
+			response.headers.set(key, value);
+		});
 		return response;
 	}
 	
