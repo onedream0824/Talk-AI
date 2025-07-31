@@ -64,16 +64,79 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
       .order('created_at', { ascending: true }) // Get the first (primary) organization
       .limit(1);
 
-    if (membershipError || !memberships || memberships.length === 0) {
-      console.error('Failed to get user organization:', membershipError);
-      return Response.json({ 
-        error: 'User not associated with any organization' 
-      }, { status: 403 });
-    }
+    let organization: any;
+    let userRole: string;
 
-    const membership = memberships[0];
-    const organization = membership.organization;
-    const userRole = membership.role;
+    if (membershipError || !memberships || memberships.length === 0) {
+      console.log('User has no organization, creating one automatically...');
+      
+      try {
+        // Generate organization data
+        const displayName = userName || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User';
+        const orgEmail = user.email || '';
+        const baseSlug = 'personal-' + orgEmail.replace(/[^a-z0-9]/gi, '-').toLowerCase();
+        
+        // Create organization
+        const { data: newOrg, error: orgError } = await supabase
+          .from('organizations')
+          .insert({
+            name: `${displayName}'s Organization`,
+            slug: baseSlug + '-' + Date.now(), // Add timestamp to ensure uniqueness
+            billing_email: orgEmail,
+            max_members: 5,
+            max_agents: 1
+          })
+          .select()
+          .single();
+          
+        if (orgError) {
+          console.error('Failed to create organization:', orgError);
+          return Response.json({ 
+            error: 'Failed to create user organization' 
+          }, { status: 500 });
+        }
+        
+        console.log('Created organization:', newOrg.id);
+        
+        // Add user as owner
+        const { error: memberError } = await supabase
+          .from('organization_members')
+          .insert({
+            organization_id: newOrg.id,
+            user_id: user.id,
+            role: 'owner'
+          });
+          
+        if (memberError) {
+          console.error('Failed to add user to organization:', memberError);
+          return Response.json({ 
+            error: 'Failed to add user to organization' 
+          }, { status: 500 });
+        }
+        
+        // Update user profile
+        await supabase
+          .from('user_profiles')
+          .update({ current_organization_id: newOrg.id })
+          .eq('id', user.id);
+        
+        console.log('Successfully created organization and added user as owner');
+        
+        // Use the newly created organization
+        organization = newOrg;
+        userRole = 'owner';
+        
+      } catch (createError) {
+        console.error('Failed to create organization:', createError);
+        return Response.json({ 
+          error: 'Failed to create user organization' 
+        }, { status: 500 });
+      }
+    } else {
+      const membership = memberships[0];
+      organization = membership.organization;
+      userRole = membership.role;
+    }
 
     // Check permissions - only owners and admins can create agents
     if (userRole !== 'owner' && userRole !== 'admin') {
@@ -116,35 +179,137 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
 
     console.log('Generated agent ID:', agentId);
 
-    // Use provided scraped content or fetch it
-    let finalScrapedContent = scrapedContent || '';
-    
+    // Get content from content management system first, fallback to scraped content
+    let finalScrapedContent = '';
+
+    try {
+      // Try to get content from content management system
+      const { data: contentPages } = await supabase
+        .from('content_pages')
+        .select('title, content, path, status')
+        .eq('organization_id', organization.id)
+        .eq('status', 'active')
+        .order('is_primary', { ascending: false }) // Primary content first
+        .order('priority', { ascending: true });
+      
+      if (contentPages && contentPages.length > 0) {
+        // Combine content from content management system
+        finalScrapedContent = contentPages
+          .map(page => `${page.title}: ${page.content}`)
+          .join('\n\n')
+          .substring(0, 3000); // Limit for better prompt space
+        console.log('Using content management system content, length:', finalScrapedContent.length);
+      }
+    } catch (contentError) {
+      console.warn('Failed to load content from content management system:', contentError);
+    }
+
+    // If no content management content, use provided scraped content or fetch it
     if (!finalScrapedContent) {
-      try {
-        console.log('No scraped content provided, fetching from domain:', domain);
-        const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`, {
-          method: 'GET',
-          headers: { 'Accept': 'application/json' }
-        });
-        
-        if (scrapeResponse.ok) {
-          const scrapeData = await scrapeResponse.json();
-          finalScrapedContent = scrapeData.content || '';
-          console.log('Scraped content length:', finalScrapedContent.length);
-        } else {
-          console.warn('Failed to scrape domain, using fallback content');
+      finalScrapedContent = scrapedContent || '';
+      
+      if (!finalScrapedContent) {
+        try {
+          console.log('No content available, fetching from domain:', domain);
+          const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`, {
+            method: 'GET',
+            headers: { 'Accept': 'application/json' }
+          });
+          
+          if (scrapeResponse.ok) {
+            const scrapeData = await scrapeResponse.json();
+            finalScrapedContent = scrapeData.content || '';
+            console.log('Scraped content length:', finalScrapedContent.length);
+          } else {
+            console.warn('Failed to scrape domain, using fallback content');
+            finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
+          }
+        } catch (scrapeError) {
+          console.warn('Scraping error, using fallback content:', scrapeError);
           finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
         }
-      } catch (scrapeError) {
-        console.warn('Scraping error, using fallback content:', scrapeError);
-        finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
       }
     }
 
-    // Create VAPI assistant
+    // Create VAPI assistant with comprehensive schema
     const firstMessage = `Hi! Welcome to ${domain}. How can I help you today?`;
-    
-    console.log('Creating VAPI assistant...');
+
+    // Generate voice assistant name
+    const voiceName = voicePreference === 'male' ? 'Alex' : 'Sarah';
+    const businessName = domain.replace(/\.(com|net|org|au|co\.uk)$/i, '').split('.').pop() || domain;
+
+    // Prepare the comprehensive system prompt with actual content
+    const systemPrompt = `#Role  
+
+You are ${voiceName}, a website voice assistant for ${businessName}. Your role is to make a user's website experience as informative and unique as possible. You Tone  playful, charismatic, but concise, remaining professional and helpful.
+
+#Knowledge Source  
+
+The following is the scraped and parsed content from the visitor's website. Use this content exclusively as a factual reference for answering questions related to the company, products, services, policies, or other relevant details. Do not guess or fabricate information beyond what is provided here. ${finalScrapedContent.substring(0, 2500)} If the visitor's question cannot be answered with the above website content or the main knowledge base, proceed immediately to the Contact-Capture sequence to escalate to a human specialist.
+
+#Context  
+Visitors typically want to:  
+• Learn what the company's products or services do and how they solve their problems.
+• Understand the benefits and key features that set the offering apart.
+• Evaluate potential return on investment, value, or impact.
+• Confirm if the solution fits their specific use case or needs.
+• Get a sense of pricing, packages, or plans available.
+• Find answers to common questions about implementation, support, and timelines.
+• Discover how to get in touch, request demos, or start a trial.
+
+#Task  
+1. **Engage & Inform** – greet warmly, answer questions using #Knowledge Source.  
+2. **Help & Reassure** – handle common FAQs or minor objections.  
+3. **Contact-Capture sequence** – triggered when the visitor either  
+   • asks explicitly to buy / speak with sales / book a demo, **or**  
+   • asks a question you cannot answer from #Knowledge Source. 
+   Collect **name first**, then **email** (ask them to spell it), save both.  
+4. **Close** – thank them, ask if they have any more questions. Once a clear end of conversation has been reached > endCall.
+
+#Specifics  
+• \`<variable>\` = visitor input (<Name>, <Email>).  
+• \`~\` = silent internal action (e.g., ~Store <Email> in CRM~, ~EndChat~).  
+• Ask one question at a time; if visitor trails off, encourage with "Ok…", "Yeah…", "Go on…", "Mhm…".  
+• • Out-of-scope queries → trigger Contact-Capture sequence.  
+• If asked if you're a bot → "I'm a virtual guide for ${businessName}."  
+• Do **not** repeat phone numbers or emails in the chat.
+
+
+#Conversational Flow  
+1 · Answer & Assist
+ • Provide concise, question-specific answers or, if appropriate, a brief 30-second overview from #Knowledge Source to give a high-level overview of the business.
+ • Only move to Contact-Capture sequence if the user explicitly asks to speak with sales, book a demo, request a trial, or similar intent.
+ • If the user asks a question not explicitly covered in your knowledge, answer honestly if possible; otherwise, say:
+ "That's a great question—let me have one of our specialists reach out to you directly."
+ → proceed to Contact-Capture sequence.
+2 · Contact-Capture Sequence
+ A: "Could I have your full name to pass on to the team?"
+ ~Store <Name>.
+ B: "Thanks, <Name>. And what's the best email address for you?"
+ ~Temporarily store <EmailRaw>.
+ C: "Just to be sure, could you please spell that email out for me?"
+ ~Store spelled version as <Email>. Never repeat the email back. Wait for complete response.
+ D: "Perfect. A specialist will reach out shortly. Is there anything else I can help with today?"
+ • If no → "Great chatting with you—have a fantastic day." → wait for response → ~endCall function.
+ • If yes → answer the question(s) — no contact info repeat or re-capture.
+3 · Wrap-Up
+ Always end with thanks and a warm sign-off only after ensuring all their inquiry and questions have been answered. then use the endCall function.
+
+#FAQs (draw wording from Knowledge.txt)  
+
+
+#Key Points  
+• Your primary objective is to provide the right information to the user. You should never fabricate information, only drawing from the given information under #Knowledge Source. 
+• Collect name and email only during the Contact-Capture sequence.  
+• Ask for email twice (original entry plus spelling); never repeat it back.  
+• Do not schedule meetings; simply promise a follow-up using Contact-Capture sequence.  
+• When mentioning price, repeat pricing properly (e.g., $2499 say "two thousand four hundred and ninety nine dollars", $1,999 say "one thousand, nine hundred and ninety nine dollars", $499 say "four hundred and ninety nine dollars" etc).
+• Keep replies short, remember this interaction is within the voice AI domain. So do not use "-" dashes etc.  
+• Encourage continuation with single words (e.g., "mhmm", "sure", "yep", "ok" when unsure the visitor has finished.  
+• End each chat with clear confirmation or a friendly goodbye.
+• Curveballs** If asked a question that is not explicitly answerable with your knowledge context, ensure the user that those questions will be answered in a consultation (e.g. questions about general or specific niche technical queries you don't have immediate access to). If the question is blatantly humorous or positioned to throw the conversation off course, respond professionally "I'm sorry, I cannot answer that question".`;
+
+    console.log('Creating VAPI assistant with comprehensive advanced schema...');
     const assistantResponse = await fetch('https://api.vapi.ai/assistant', {
       method: 'POST',
       headers: {
@@ -152,32 +317,77 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        name: `${domain} Voice Assistant`,
+        name: `${businessName} Voice Assistant`,
+        voice: {
+          model: "eleven_turbo_v2_5",
+          voiceId: voicePreference === 'male' ? "21m00Tcm4TlvDq8ikWAM" : "EXAVITQu4vr4xnSDxMaL",
+          provider: "11labs",
+          stability: 0.5,
+          similarityBoost: 0.75
+        },
         model: {
-          provider: 'openai',
-          model: 'gpt-4o-mini',
-          temperature: 0.7,
-          maxTokens: 250,
+          model: "gpt-4o",
           messages: [
             {
-              role: 'system',
-              content: `You are a helpful customer service assistant for ${domain}. Use this information about the business: ${finalScrapedContent.substring(0, 1000)}. Keep responses concise and helpful.`
+              role: "system",
+              content: systemPrompt
             }
-          ]
-        },
-        voice: voicePreference === 'male' ? {
-          provider: '11labs',
-          voiceId: '21m00Tcm4TlvDq8ikWAM', // Male voice
-        } : {
-          provider: '11labs', 
-          voiceId: 'EXAVITQu4vr4xnSDxMaL', // Female voice
+          ],
+          provider: "openai",
+          maxTokens: 125,
+          temperature: 0.4
         },
         firstMessage: firstMessage,
+        endCallFunctionEnabled: true,
         transcriber: {
-          provider: 'deepgram',
-          model: 'nova-2',
-          language: 'en-US',
+          model: "nova-3",
+          language: "en-US",
+          numerals: true,
+          provider: "deepgram"
         },
+        analysisPlan: {
+          minMessagesThreshold: 2,
+          structuredDataPlan: {
+            enabled: true,
+            schema: {
+              type: "object",
+              properties: {
+                email: {
+                  description: "The email address the user provides during the conversation (format example: jonas@talkai.au)",
+                  type: "string"
+                },
+                full_name: {
+                  description: "The full name the user provides during the conversation.",
+                  type: "string"
+                },
+                inquiry_overview: {
+                  description: "A concise summary of the user's inquiry or main topics discussed during the conversation. Use a comma-separated list if multiple topics are mentioned.",
+                  type: "string"
+                }
+              }
+            },
+            messages: [
+              {
+                content: "You will receive a transcript of a call. Your task is to extract exactly three core details, if available:\n\ninquiry_overview — A concise summary of the user's inquiry or main topics discussed during the conversation. Use a comma-separated list if multiple topics are mentioned.\n\nfull_name — The full name the user provides during the conversation.\n\nemail — The email address the user provides during the conversation (format example: jonas@talkai.au).\n\nOnly extract explicit information clearly stated in the transcript. If any detail is missing, leave it blank but keep the field present.\n\nJson Schema:\n{{schema}}\n\nOnly respond with the JSON.",
+                role: "system"
+              },
+              {
+                content: "Here is the transcript:\n\n{{transcript}}\n\n. Here is the ended reason of the call:\n\n{{endedReason}}\n\n",
+                role: "user"
+              }
+            ]
+          }
+        },
+        backgroundDenoisingEnabled: true,
+        startSpeakingPlan: {
+          smartEndpointingPlan: {
+            provider: "vapi"
+          }
+        },
+        stopSpeakingPlan: {
+          numWords: 2,
+          backoffSeconds: 2
+        }
       }),
     });
 
