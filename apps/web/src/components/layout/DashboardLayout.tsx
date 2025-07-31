@@ -15,7 +15,9 @@ import {
   Menu,
   X,
   ChevronRight,
-  Users
+  Users,
+  ChevronDown,
+  Globe
 } from 'lucide-react';
 
 interface SidebarItem {
@@ -45,8 +47,9 @@ interface DashboardLayoutProps {
 
 export default function DashboardLayout({ children, title, section }: DashboardLayoutProps) {
   const { user, signOut } = useAuth();
-  const { avatarUrl, saveMessage } = useDashboard();
+  const { avatarUrl, saveMessage, agents, selectedAgent, setSelectedAgent } = useDashboard();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [agentSelectorOpen, setAgentSelectorOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -183,16 +186,73 @@ export default function DashboardLayout({ children, title, section }: DashboardL
         {/* Top Bar */}
         <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between px-6 py-4">
-            <div className="flex items-center">
+            <div className="flex items-center space-x-4">
               <button
                 onClick={() => setSidebarOpen(true)}
-                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 mr-4"
+                className="lg:hidden p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
               >
                 <Menu className="w-5 h-5" />
               </button>
               <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
                 {getPageTitle()}
               </h2>
+              
+              {/* Agent Selector - Show only when there are multiple agents */}
+              {agents && agents.length > 1 && (
+                <div className="relative">
+                  <button
+                    onClick={() => setAgentSelectorOpen(!agentSelectorOpen)}
+                    className="flex items-center px-3 py-2 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors border border-gray-200 dark:border-gray-600"
+                  >
+                    <Globe className="w-4 h-4 mr-2 text-purple-600 dark:text-purple-400" />
+                    <span className="text-sm font-medium text-gray-900 dark:text-gray-100 mr-2">
+                      {selectedAgent ? selectedAgent.domain : 'Select Agent'}
+                    </span>
+                    <ChevronDown className={`w-4 h-4 text-gray-500 transition-transform ${agentSelectorOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  
+                  {/* Agent Dropdown */}
+                  {agentSelectorOpen && (
+                    <div className="absolute top-full left-0 mt-1 w-72 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg shadow-lg z-50">
+                      <div className="p-2">
+                        {agents.map((agent) => (
+                          <button
+                            key={agent.id}
+                            onClick={() => {
+                              setSelectedAgent(agent);
+                              setAgentSelectorOpen(false);
+                              
+                              // Persist selected agent to localStorage
+                              try {
+                                localStorage.setItem('selectedAgentId', agent.agentId);
+                                console.log('✅ DashboardLayout: Saved selected agent to localStorage:', agent.domain);
+                              } catch (error) {
+                                console.warn('⚠️ DashboardLayout: Failed to save to localStorage:', error);
+                              }
+                            }}
+                            className={`w-full flex items-center px-3 py-2 rounded-lg text-left transition-colors ${
+                              selectedAgent?.id === agent.id
+                                ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400'
+                                : 'hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-900 dark:text-gray-100'
+                            }`}
+                          >
+                            <Bot className="w-4 h-4 mr-3 flex-shrink-0" />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-medium truncate">{agent.domain}</div>
+                              <div className="text-xs text-gray-500 dark:text-gray-400 truncate">
+                                {agent.voicePreference} • {agent.status}
+                              </div>
+                            </div>
+                            {selectedAgent?.id === agent.id && (
+                              <div className="w-2 h-2 bg-purple-600 rounded-full ml-2 flex-shrink-0"></div>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
             
             {/* Save Message */}

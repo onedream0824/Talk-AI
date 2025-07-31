@@ -1,16 +1,40 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Globe, 
   Volume2, 
-  Palette 
+  Palette,
+  Plus,
+  Settings,
+  ExternalLink,
+  Crown,
+  AlertCircle,
+  Users,
+  Calendar,
+  Activity,
+  Bot
 } from 'lucide-react';
+import { useDashboard } from '../../contexts/DashboardContext';
 import { useAgentSettings } from '../../hooks/useDashboardHooks';
+import { useAuth } from '../AuthProvider';
+import type { AgentSettings } from '../../types/dashboard';
 
 export default function AgentSection() {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const {
-    settings,
+    agents,
+    selectedAgent,
+    agentLimitInfo,
+    currentOrganization,
+    isLoading,
+    loadingError
+  } = useDashboard();
+
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  
+  // Get agent settings hooks for the selected agent
+  const {
     speechRate,
     setSpeechRate,
     language,
@@ -23,219 +47,499 @@ export default function AgentSection() {
     canViewSettings
   } = useAgentSettings();
 
-  if (!settings) {
+  // Loading state
+  if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Loading agent settings...</p>
+          <p className="text-gray-600 dark:text-gray-400">Loading agents...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Error state
+  if (loadingError) {
+    return (
+      <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-6">
+        <div className="flex items-center">
+          <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 mr-2" />
+          <h3 className="text-red-800 dark:text-red-200 font-medium">Error loading agents</h3>
+        </div>
+        <p className="text-red-700 dark:text-red-300 mt-2">{loadingError}</p>
+      </div>
+    );
+  }
+
+  // No agents state
+  if (!agents || agents.length === 0) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <Bot className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">No Voice Agents</h3>
+        <p className="text-gray-600 dark:text-gray-400 mb-6">
+          Create your first AI voice agent to get started with Talk AI.
+        </p>
+        <button
+          onClick={() => setShowCreateModal(true)}
+          className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center mx-auto"
+        >
+          <Plus className="w-5 h-5 mr-2" />
+          Create Your First Agent
+        </button>
+      </div>
+    );
+  }
+
+  // No selected agent state
+  if (!selectedAgent) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <Bot className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          Select an Agent to Configure
+        </h3>
+        <p className="text-gray-600 dark:text-gray-400 mb-6">
+          Use the agent selector in the header above to choose which agent you want to configure.
+        </p>
+        {agentLimitInfo?.canCreateMore && (
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center mx-auto"
+          >
+            <Plus className="w-5 h-5 mr-2" />
+            Create New Agent
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Basic Configuration */}
+      {/* Header with Agent Info */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-6">
-          <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Basic Configuration</h3>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Domain
-            </label>
-            <input
-              type="text"
-              value={settings.domain}
-              onChange={(e) => updateSetting('domain', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-              placeholder="your-domain.com"
-            />
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              The domain where your voice assistant will be active
-            </p>
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center">
+            <Bot className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+              Voice Agent Configuration
+            </h2>
           </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Voice
-            </label>
-            <select
-              value={settings.voicePreference}
-              onChange={(e) => updateSetting('voicePreference', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            >
-              <option value="female">Sarah (Female, Professional)</option>
-              <option value="male">James (Male, Friendly)</option>
-              <option value="emma">Emma (Female, Warm)</option>
-            </select>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Choose the voice personality for your assistant
-            </p>
-          </div>
-        </div>
-        
-        <div className="mt-4">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            First Message
-          </label>
-          <textarea
-            value={settings.firstMessage}
-            onChange={(e) => updateSetting('firstMessage', e.target.value)}
-            rows={3}
-            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            placeholder="Hi! How can I help you today?"
-          />
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-            This is the first message your visitors will hear when they start a voice chat.
-          </p>
-        </div>
-
-        {/* Assistant ID Display */}
-        <div className="mt-4">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-            Assistant ID
-          </label>
-          <div className="flex items-center space-x-2">
-            <input
-              type="text"
-              value={settings.assistantId || 'Not available'}
-              disabled
-              className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-600 text-gray-500 dark:text-gray-400 font-mono text-sm"
-            />
-            <button
-              onClick={() => {
-                if (settings.assistantId) {
-                  navigator.clipboard.writeText(settings.assistantId);
-                }
-              }}
-              className="px-3 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg transition-colors"
-            >
-              Copy
-            </button>
-          </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-            Your unique VAPI assistant identifier (read-only)
-          </p>
-        </div>
-      </div>
-
-      {/* Voice Settings */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-6">
-          <Volume2 className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Voice Settings</h3>
-        </div>
-        
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Speech Rate
-            </label>
-            <select 
-              value={speechRate}
-              onChange={(e) => setSpeechRate(e.target.value)}
-              disabled={!canEditSettings}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <option value="slow">Slow (0.8x)</option>
-              <option value="normal">Normal (1.0x)</option>
-              <option value="fast">Fast (1.2x)</option>
-            </select>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Controls how fast the voice speaks
-            </p>
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Voice Tone
-            </label>
-            <select 
-              value={settings.voiceTone || 'professional'}
-              onChange={(e) => updateSetting('voiceTone', e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            >
-              <option value="professional">Professional</option>
-              <option value="friendly">Friendly</option>
-              <option value="casual">Casual</option>
-            </select>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              Personality and tone of voice interactions
-            </p>
-          </div>
-          
-          <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-              Language
-            </label>
-            <select 
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-            >
-              <option value="en-US">English (US)</option>
-              <option value="en-GB" disabled className="text-gray-400">English (UK) - Coming Soon</option>
-              <option value="es-ES" disabled className="text-gray-400">Spanish - Coming Soon</option>
-              <option value="fr-FR" disabled className="text-gray-400">French - Coming Soon</option>
-              <option value="de-DE" disabled className="text-gray-400">German - Coming Soon</option>
-            </select>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              More languages coming soon
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Save Button - Only show for users with edit permissions */}
-      {canEditSettings ? (
-        <div className="flex justify-end">
-          <button
-            onClick={handleSave}
-            disabled={isSaving}
-            className="bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3 px-6 rounded-lg transition-colors flex items-center"
-          >
-            {isSaving ? (
-              <>
-                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                Saving...
-              </>
-            ) : (
-              'Save Changes'
+          <div className="flex items-center space-x-4">
+            {agentLimitInfo?.canCreateMore && (
+              <button
+                onClick={() => setShowCreateModal(true)}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center"
+              >
+                <Plus className="w-4 h-4 mr-2" />
+                Create New Agent
+              </button>
             )}
+          </div>
+        </div>
+        
+        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <p className="text-sm text-blue-800 dark:text-blue-200">
+            <strong>Configuring:</strong> {selectedAgent.domain}
+            <br />
+            <span className="text-blue-600 dark:text-blue-300">
+              Voice: {selectedAgent.voicePreference} • 
+              Status: <span className="capitalize">{selectedAgent.status}</span> • 
+              Plan: <span className="capitalize">{selectedAgent.plan}</span>
+            </span>
+          </p>
+        </div>
+      </div>
+
+      {/* Agent Configuration */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Settings className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Agent Settings</h3>
+        </div>
+
+        {!canViewSettings && (
+          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4 mb-6">
+            <div className="flex items-center">
+              <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-400 mr-2" />
+              <p className="text-yellow-800 dark:text-yellow-200">
+                You don't have permission to view these settings. Contact your organization admin.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {canViewSettings && (
+          <div className="space-y-6">
+            {/* Domain */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Domain
+              </label>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="text"
+                  value={selectedAgent.domain}
+                  disabled
+                  className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100"
+                />
+                <button
+                  onClick={() => window.open(`https://${selectedAgent.domain}`, '_blank')}
+                  className="px-3 py-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Voice Preference */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Voice Preference
+              </label>
+              <select
+                value={selectedAgent.voicePreference}
+                disabled={!canEditSettings}
+                onChange={(e) => updateSetting('voicePreference', e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
+              >
+                <option value="Emma">Emma (Professional Female)</option>
+                <option value="James">James (Professional Male)</option>
+                <option value="Sarah">Sarah (Friendly Female)</option>
+              </select>
+            </div>
+
+            {/* First Message */}
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                First Message
+              </label>
+              <textarea
+                value={selectedAgent.firstMessage}
+                disabled={!canEditSettings}
+                onChange={(e) => updateSetting('firstMessage', e.target.value)}
+                rows={3}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
+                placeholder="Hello! How can I help you today?"
+              />
+            </div>
+
+            {/* Voice Tone */}
+            {selectedAgent.voiceTone && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Voice Tone
+                </label>
+                <select
+                  value={selectedAgent.voiceTone}
+                  disabled={!canEditSettings}
+                  onChange={(e) => updateSetting('voiceTone', e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
+                >
+                  <option value="professional">Professional</option>
+                  <option value="friendly">Friendly</option>
+                  <option value="casual">Casual</option>
+                </select>
+              </div>
+            )}
+
+            {/* Speech Rate */}
+            {speechRate && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Speech Rate
+                </label>
+                <select
+                  value={speechRate}
+                  disabled={!canEditSettings}
+                  onChange={(e) => setSpeechRate(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
+                >
+                  <option value="slow">Slow</option>
+                  <option value="normal">Normal</option>
+                  <option value="fast">Fast</option>
+                </select>
+              </div>
+            )}
+
+            {/* Language */}
+            {language && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Language
+                </label>
+                <select
+                  value={language}
+                  disabled={!canEditSettings}
+                  onChange={(e) => setLanguage(e.target.value)}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
+                >
+                  <option value="en">English</option>
+                  <option value="es">Spanish</option>
+                  <option value="fr">French</option>
+                  <option value="de">German</option>
+                  <option value="it">Italian</option>
+                </select>
+              </div>
+            )}
+
+            {/* Save Button */}
+            {canEditSettings && (
+              <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
+                <button
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center"
+                >
+                  {isSaving ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      Saving...
+                    </>
+                  ) : (
+                    <>
+                      <Settings className="w-4 h-4 mr-2" />
+                      Save Changes
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Agent Analytics */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-6">
+          <Activity className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Agent Analytics</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+            <div className="flex items-center">
+              <Users className="w-5 h-5 text-blue-600 dark:text-blue-400 mr-2" />
+              <span className="text-sm text-gray-600 dark:text-gray-400">Total Conversations</span>
+            </div>
+            <p className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mt-1">--</p>
+          </div>
+          
+          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+            <div className="flex items-center">
+              <Calendar className="w-5 h-5 text-green-600 dark:text-green-400 mr-2" />
+              <span className="text-sm text-gray-600 dark:text-gray-400">This Month</span>
+            </div>
+            <p className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mt-1">--</p>
+          </div>
+          
+          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
+            <div className="flex items-center">
+              <Activity className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+              <span className="text-sm text-gray-600 dark:text-gray-400">Avg Duration</span>
+            </div>
+            <p className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mt-1">--</p>
+          </div>
+        </div>
+
+        <div className="mt-4 text-center">
+          <button
+            onClick={() => navigate('/dashboard/conversations')}
+            className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 text-sm font-medium"
+          >
+            View Detailed Analytics →
           </button>
         </div>
-      ) : (
-        <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4">
-          <p className="text-yellow-800 dark:text-yellow-200 text-sm">
-            <strong>View Only:</strong> You have {currentUserRole} permissions. 
-            Contact an owner or admin to make changes to this voice agent.
-          </p>
-        </div>
-      )}
+      </div>
 
-      {/* Widget Playground Reference */}
-      <div className="bg-purple-50 dark:bg-purple-900/20 rounded-xl p-6 border border-purple-200 dark:border-purple-800">
-        <div className="flex items-start">
-          <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3 mt-0.5" />
-          <div>
-            <h4 className="font-medium text-purple-900 dark:text-purple-100 mb-2">Widget Customization Available</h4>
-            <p className="text-sm text-purple-800 dark:text-purple-200 mb-3">
-              Visit the <strong>Widget Playground</strong> section to customize your widget's appearance, behavior, and generate embed code.
-            </p>
+      {/* Quick Actions */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-4">
+          <Settings className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Quick Actions</h3>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <button
+            onClick={() => navigate('/dashboard/widget')}
+            className="flex items-center p-4 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3" />
+            <div className="text-left">
+              <div className="font-medium text-gray-900 dark:text-gray-100">Customize Widget</div>
+              <div className="text-sm text-gray-600 dark:text-gray-400">Configure appearance and behavior</div>
+            </div>
+          </button>
+
+          <button
+            onClick={() => navigate('/dashboard/content')}
+            className="flex items-center p-4 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+          >
+            <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3" />
+            <div className="text-left">
+              <div className="font-medium text-gray-900 dark:text-gray-100">Manage Content</div>
+              <div className="text-sm text-gray-600 dark:text-gray-400">Update training content and knowledge</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* Create Agent Modal */}
+      {showCreateModal && (
+        <CreateAgentModal onClose={() => setShowCreateModal(false)} />
+      )}
+    </div>
+  );
+}
+
+// Create Agent Modal Component
+function CreateAgentModal({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  const { currentOrganization, loadAgentSettings } = useDashboard();
+  const [isCreating, setIsCreating] = useState(false);
+  const [formData, setFormData] = useState({
+    domain: '',
+    voicePreference: 'Emma',
+    firstMessage: 'Hello! How can I help you today?',
+    businessName: ''
+  });
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsCreating(true);
+
+    try {
+      const response = await fetch('/api/create-voice-agent', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          domain: formData.domain.trim(),
+          voicePreference: formData.voicePreference,
+          firstMessage: formData.firstMessage.trim(),
+          plan: currentOrganization?.subscription_tier || 'starter',
+          userEmail: user?.email || '',
+          userName: formData.businessName.trim()
+        }),
+      });
+
+      if (response.ok) {
+        // Reload agents after successful creation and select the new agent
+        await loadAgentSettings(true);
+        onClose();
+      } else {
+        const errorData = await response.json();
+        console.error('Failed to create agent:', errorData.error || 'Unknown error');
+        alert('Failed to create agent: ' + (errorData.error || 'Unknown error'));
+      }
+    } catch (error) {
+      console.error('Error creating agent:', error);
+      alert('Error creating agent. Please try again.');
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
+        <div className="p-6">
+          <div className="flex items-center justify-between mb-6">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Create New Agent</h3>
             <button
-              onClick={() => navigate('/dashboard/widget')}
-              className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors text-sm"
+              onClick={onClose}
+              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             >
-              Go to Widget Playground →
+              ✕
             </button>
           </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Business Name
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.businessName}
+                onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                placeholder="Your Business Name"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Website Domain
+              </label>
+              <input
+                type="text"
+                required
+                value={formData.domain}
+                onChange={(e) => setFormData({ ...formData, domain: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                placeholder="example.com"
+              />
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Voice Preference
+              </label>
+              <select
+                value={formData.voicePreference}
+                onChange={(e) => setFormData({ ...formData, voicePreference: e.target.value })}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              >
+                <option value="Emma">Emma (Professional Female)</option>
+                <option value="James">James (Professional Male)</option>
+                <option value="Sarah">Sarah (Friendly Female)</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                First Message
+              </label>
+              <textarea
+                value={formData.firstMessage}
+                onChange={(e) => setFormData({ ...formData, firstMessage: e.target.value })}
+                rows={3}
+                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                placeholder="Hello! How can I help you today?"
+              />
+            </div>
+
+            <div className="flex space-x-3 pt-4">
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isCreating}
+                className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
+              >
+                {isCreating ? (
+                  <>
+                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                    Creating...
+                  </>
+                ) : (
+                  'Create Agent'
+                )}
+              </button>
+            </div>
+          </form>
         </div>
       </div>
     </div>
   );
-} 
+}

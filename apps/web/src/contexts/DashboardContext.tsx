@@ -1,18 +1,25 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { useAuth } from '../components/AuthProvider';
 import { supabase } from '../lib/supabase';
-import type { AgentSettings, DashboardSection } from '../types/dashboard';
+import type { AgentSettings, DashboardSection, Organization, AgentLimitInfo } from '../types/dashboard';
 
 // Re-export types for convenience
-export type { AgentSettings, DashboardSection };
+export type { AgentSettings, DashboardSection, Organization, AgentLimitInfo };
 
 interface DashboardContextType {
   // Organization context
-  currentOrganization: any; // Organization object
+  currentOrganization: Organization | null;
   currentUserRole: string | null; // UserRole from organization membership
   canManageOrganization: () => boolean;
   
-  // Agent Settings
+  // Multi-Agent Management
+  agents: AgentSettings[];
+  setAgents: React.Dispatch<React.SetStateAction<AgentSettings[]>>;
+  selectedAgent: AgentSettings | null;
+  setSelectedAgent: React.Dispatch<React.SetStateAction<AgentSettings | null>>;
+  agentLimitInfo: AgentLimitInfo | null;
+  
+  // Legacy Single Agent (for backward compatibility)
   settings: AgentSettings | null;
   setSettings: React.Dispatch<React.SetStateAction<AgentSettings | null>>;
   updateSetting: (key: keyof AgentSettings | string, value: any) => void;
@@ -25,6 +32,7 @@ interface DashboardContextType {
   setLoadingError: React.Dispatch<React.SetStateAction<string | null>>;
   isSaving: boolean;
   saveMessage: string;
+  loadAgentSettings: (forceSelectFirst?: boolean) => Promise<void>;
   
   // Profile data
   avatarUrl: string;
@@ -80,10 +88,15 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const { user, session, signOut } = useAuth();
   
   // Organization management state
-  const [currentOrganization, setCurrentOrganization] = useState<any>(null);
+  const [currentOrganization, setCurrentOrganization] = useState<Organization | null>(null);
   const [currentUserRole, setCurrentUserRole] = useState<string | null>(null);
 
-  // Agent settings state
+  // Multi-agent state
+  const [agents, setAgents] = useState<AgentSettings[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState<AgentSettings | null>(null);
+  const [agentLimitInfo, setAgentLimitInfo] = useState<AgentLimitInfo | null>(null);
+
+  // Legacy single agent state (for backward compatibility)
   const [settings, setSettings] = useState<AgentSettings | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadingError, setLoadingError] = useState<string | null>(null);
@@ -195,7 +208,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   // Load data when user/session/organization changes
   useEffect(() => {
     if (user && session && currentOrganization) {
-      loadAgentSettings();
+      loadAgentSettings(false); // Don't force first agent on initial load
       loadUserAvatar();
       loadProfileData();
     } else {
@@ -214,7 +227,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         setTimeout(() => setSaveMessage(''), 8000);
       }
       
-      loadAgentSettings();
+      loadAgentSettings(false); // Don't force first agent on sync completion
     };
 
     window.addEventListener('agentSyncComplete', handleAgentSyncComplete as EventListener);
@@ -226,10 +239,10 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setRetryCount(prev => prev + 1);
     setLoadingError(null);
     setIsLoading(true);
-    loadAgentSettings();
+    loadAgentSettings(false); // Don't force first agent on retry
   };
 
-  const loadAgentSettings = async () => {
+  const loadAgentSettings = async (forceSelectFirst = false) => {
     if (!user || !session || !currentOrganization) return;
 
     try {
@@ -255,7 +268,8 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
       const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
       
-      const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?organization_id=eq.${currentOrganization.id}&select=*&order=created_at.desc&limit=5`;
+      // Load all agents for this organization (remove limit)
+      const queryUrl = `${supabaseUrl}/rest/v1/voice_agents?organization_id=eq.${currentOrganization.id}&select=*&order=created_at.desc`;
       
       const requestPromise = fetch(queryUrl, {
         method: 'GET',
@@ -285,30 +299,95 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         data: data
       });
 
-      if (data && data.length > 0) {
-        console.log('✅ DashboardContext: Found agents:', data.length);
-        const agent = data[0];
+      // Process all agents
+      const processedAgents: AgentSettings[] = data?.map((agent: any) => ({
+        agentId: agent.agent_id,
+        assistantId: agent.vapi_assistant_id,
+        domain: agent.domain,
+        voicePreference: agent.voice_preference,
+        firstMessage: agent.first_message,
+        voiceTone: agent.voice_tone,
+        speechRate: agent.speech_rate,
+        language: agent.language,
+        plan: agent.plan || 'starter',
+        widgetCode: agent.widget_code,
+        scraped_content: agent.scraped_content,
+        customer_name: agent.customer_name,
+        customer_email: agent.customer_email,
+        status: agent.status || 'active',
+        created_at: agent.created_at,
+        updated_at: agent.updated_at,
+        customization: agent.customization ? 
+          (typeof agent.customization === 'string' ? JSON.parse(agent.customization) : agent.customization) : 
+          { color: '#667eea', position: 'bottom-right', theme: 'modern' }
+      })) || [];
+
+      // Update multi-agent state
+      setAgents(processedAgents);
+      
+      // Calculate agent limit info
+      const activeAgentCount = processedAgents.filter(agent => agent.status === 'active').length;
+      const maxAgents = currentOrganization.max_agents;
+      setAgentLimitInfo({
+        currentCount: activeAgentCount,
+        maxAllowed: maxAgents,
+        canCreateMore: maxAgents === -1 || activeAgentCount < maxAgents,
+        subscriptionTier: currentOrganization.subscription_tier
+      });
+
+      if (processedAgents.length > 0) {
+        console.log('✅ DashboardContext: Found agents:', processedAgents.length);
         
-        setSettings({
-          agentId: agent.agent_id,
-          assistantId: agent.vapi_assistant_id,
-          domain: agent.domain,
-          voicePreference: agent.voice_preference,
-          firstMessage: agent.first_message,
-          voiceTone: agent.voice_tone,
-          speechRate: agent.speech_rate,
-          language: agent.language,
-          plan: agent.plan || 'basic',
-          widgetCode: agent.widget_code,
-          scraped_content: agent.scraped_content,
-          customer_name: agent.customer_name,
-          customer_email: agent.customer_email,
-          customization: agent.customization ? 
-            (typeof agent.customization === 'string' ? JSON.parse(agent.customization) : agent.customization) : 
-            { color: '#667eea', position: 'bottom-right', theme: 'modern' }
+        // Preserve selected agent or fall back to first agent
+        let agentToSelect = processedAgents[0]; // Default fallback
+        
+        if (forceSelectFirst) {
+          // Force select first agent (e.g., after creating new agent)
+          agentToSelect = processedAgents[0];
+          console.log('✅ DashboardContext: Forced selection of first agent (new agent created):', agentToSelect.domain);
+        } else if (selectedAgent) {
+          // Try to preserve current selection if it still exists
+          const currentlySelectedStillExists = processedAgents.find(
+            agent => agent.agentId === selectedAgent.agentId
+          );
+          if (currentlySelectedStillExists) {
+            agentToSelect = currentlySelectedStillExists;
+            console.log('✅ DashboardContext: Preserved selected agent:', selectedAgent.domain);
+          } else {
+            console.log('⚠️ DashboardContext: Previously selected agent no longer exists, falling back to first');
+          }
+        } else {
+          // Try to restore from localStorage on first load
+          try {
+            const savedAgentId = localStorage.getItem('selectedAgentId');
+            if (savedAgentId) {
+              const savedAgent = processedAgents.find(agent => agent.agentId === savedAgentId);
+              if (savedAgent) {
+                agentToSelect = savedAgent;
+                console.log('✅ DashboardContext: Restored agent from localStorage:', savedAgent.domain);
+              }
+            }
+          } catch (error) {
+            console.warn('⚠️ DashboardContext: Failed to read from localStorage:', error);
+          }
+        }
+        
+        setSelectedAgent(agentToSelect);
+        setSettings(agentToSelect); // Keep legacy settings for backward compatibility
+        
+        // Save to localStorage
+        try {
+          localStorage.setItem('selectedAgentId', agentToSelect.agentId);
+        } catch (error) {
+          console.warn('⚠️ DashboardContext: Failed to save selected agent to localStorage:', error);
+        }
+        
+        console.log('✅ DashboardContext: Multi-agent system loaded successfully:', {
+          totalAgents: processedAgents.length,
+          activeAgents: activeAgentCount,
+          maxAllowed: maxAgents,
+          canCreateMore: maxAgents === -1 || activeAgentCount < maxAgents
         });
-        
-        console.log('✅ DashboardContext: Agent settings loaded successfully');
         
         // Clear onboarding data
         try {
@@ -321,14 +400,27 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         }
         
       } else {
-        console.log('⚠️ DashboardContext: No agents found for user');
+        console.log('⚠️ DashboardContext: No agents found for organization');
+        setAgents([]);
+        setSelectedAgent(null);
         setSettings(null);
+        setAgentLimitInfo({
+          currentCount: 0,
+          maxAllowed: maxAgents,
+          canCreateMore: maxAgents === -1 || 0 < maxAgents,
+          subscriptionTier: currentOrganization.subscription_tier
+        });
       }
       
     } catch (error: any) {
       console.error('🚨 DashboardContext: Error loading agents:', error);
       setLoadingError(`Failed to load agent: ${error.message}`);
+      
+      // Reset all states on error
       setSettings(null);
+      setAgents([]);
+      setSelectedAgent(null);
+      setAgentLimitInfo(null);
     } finally {
       setIsLoading(false);
       console.log('🔍 DashboardContext: Loading complete');
@@ -658,7 +750,14 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     currentUserRole,
     canManageOrganization: canManageOrganizationHelper,
     
-    // Agent Settings
+    // Multi-Agent Management
+    agents,
+    setAgents,
+    selectedAgent,
+    setSelectedAgent,
+    agentLimitInfo,
+    
+    // Legacy Single Agent (for backward compatibility)
     settings,
     setSettings,
     updateSetting,
@@ -671,6 +770,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setLoadingError,
     isSaving,
     saveMessage,
+    loadAgentSettings,
     
     // Profile data
     avatarUrl,
