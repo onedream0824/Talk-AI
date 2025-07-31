@@ -17,6 +17,7 @@ import {
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useAgentSettings } from '../../hooks/useDashboardHooks';
 import { useAuth } from '../AuthProvider';
+import { supabase } from '../../lib/supabase';
 import type { AgentSettings } from '../../types/dashboard';
 
 export default function AgentSection() {
@@ -159,7 +160,7 @@ export default function AgentSection() {
           <Settings className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Agent Settings</h3>
         </div>
-
+        
         {!canViewSettings && (
           <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-4 mb-6">
             <div className="flex items-center">
@@ -195,20 +196,20 @@ export default function AgentSection() {
             </div>
 
             {/* Voice Preference */}
-            <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Voice Preference
-              </label>
-              <select
+            </label>
+            <select 
                 value={selectedAgent.voicePreference}
-                disabled={!canEditSettings}
+              disabled={!canEditSettings}
                 onChange={(e) => updateSetting('voicePreference', e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
               >
                 <option value="Emma">Emma (Professional Female)</option>
                 <option value="James">James (Professional Male)</option>
                 <option value="Sarah">Sarah (Friendly Female)</option>
-              </select>
+            </select>
             </div>
 
             {/* First Message */}
@@ -224,24 +225,24 @@ export default function AgentSection() {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
                 placeholder="Hello! How can I help you today?"
               />
-            </div>
-
+          </div>
+          
             {/* Voice Tone */}
             {selectedAgent.voiceTone && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Voice Tone
-                </label>
-                <select
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Voice Tone
+            </label>
+            <select 
                   value={selectedAgent.voiceTone}
                   disabled={!canEditSettings}
-                  onChange={(e) => updateSetting('voiceTone', e.target.value)}
+              onChange={(e) => updateSetting('voiceTone', e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
-                >
-                  <option value="professional">Professional</option>
-                  <option value="friendly">Friendly</option>
-                  <option value="casual">Casual</option>
-                </select>
+            >
+              <option value="professional">Professional</option>
+              <option value="friendly">Friendly</option>
+              <option value="casual">Casual</option>
+            </select>
               </div>
             )}
 
@@ -261,19 +262,19 @@ export default function AgentSection() {
                   <option value="normal">Normal</option>
                   <option value="fast">Fast</option>
                 </select>
-              </div>
+          </div>
             )}
-
+          
             {/* Language */}
             {language && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Language
-                </label>
-                <select
-                  value={language}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              Language
+            </label>
+            <select 
+              value={language}
                   disabled={!canEditSettings}
-                  onChange={(e) => setLanguage(e.target.value)}
+              onChange={(e) => setLanguage(e.target.value)}
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
                 >
                   <option value="en">English</option>
@@ -281,24 +282,24 @@ export default function AgentSection() {
                   <option value="fr">French</option>
                   <option value="de">German</option>
                   <option value="it">Italian</option>
-                </select>
-              </div>
+            </select>
+          </div>
             )}
 
             {/* Save Button */}
             {canEditSettings && (
               <div className="flex justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
-                <button
-                  onClick={handleSave}
-                  disabled={isSaving}
+          <button
+            onClick={handleSave}
+            disabled={isSaving}
                   className="px-6 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center"
-                >
-                  {isSaving ? (
-                    <>
-                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                      Saving...
-                    </>
-                  ) : (
+          >
+            {isSaving ? (
+              <>
+                <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                Saving...
+              </>
+            ) : (
                     <>
                       <Settings className="w-4 h-4 mr-2" />
                       Save Changes
@@ -396,9 +397,10 @@ export default function AgentSection() {
 
 // Create Agent Modal Component
 function CreateAgentModal({ onClose }: { onClose: () => void }) {
-  const { user } = useAuth();
+  const { user, session } = useAuth();
   const { currentOrganization, loadAgentSettings } = useDashboard();
   const [isCreating, setIsCreating] = useState(false);
+  const [isScrapingContent, setIsScrapingContent] = useState(false);
   const [formData, setFormData] = useState({
     domain: '',
     voicePreference: 'Emma',
@@ -409,37 +411,79 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsCreating(true);
+    setIsScrapingContent(true);
 
     try {
+      // First, scrape the website content
+      console.log('🔍 Scraping content for domain:', formData.domain);
+      const scrapeResponse = await fetch(`/api/scrape?domain=${encodeURIComponent(formData.domain.trim())}`);
+
+      if (!scrapeResponse.ok) {
+        const errorData = await scrapeResponse.json();
+        throw new Error(errorData.error || 'Failed to scrape website content');
+      }
+
+      const scrapeData = await scrapeResponse.json();
+      const scrapedContent = scrapeData.cleanedHtml || '';
+      
+      console.log('✅ Content scraped successfully, length:', scrapedContent.length);
+      setIsScrapingContent(false);
+
+      // Use the session from AuthProvider (already available)
+      console.log('🔑 Using existing user session...');
+      
+      if (!session?.access_token) {
+        console.error('❌ No valid session token available');
+        throw new Error('No valid session token for agent creation');
+      }
+
+      console.log('✅ Session available, token length:', session.access_token.length);
+      console.log('📡 Creating agent with scraped content...');
+      
+      const requestPayload = {
+        domain: formData.domain.trim(),
+        voicePreference: formData.voicePreference,
+        firstMessage: formData.firstMessage.trim(),
+        scrapedContent: scrapedContent,
+        plan: currentOrganization?.subscription_tier || 'starter',
+        userEmail: user?.email || '',
+        userName: formData.businessName.trim()
+      };
+
+      console.log('📡 Making API request with payload:', {
+        ...requestPayload,
+        scrapedContent: `${scrapedContent.length} characters`
+      });
+
       const response = await fetch('/api/create-voice-agent', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`
         },
-        body: JSON.stringify({
-          domain: formData.domain.trim(),
-          voicePreference: formData.voicePreference,
-          firstMessage: formData.firstMessage.trim(),
-          plan: currentOrganization?.subscription_tier || 'starter',
-          userEmail: user?.email || '',
-          userName: formData.businessName.trim()
-        }),
+        body: JSON.stringify(requestPayload),
       });
 
+      console.log('📡 API response received, status:', response.status);
+
       if (response.ok) {
+        console.log('✅ Agent created successfully');
+        console.log('🔄 Reloading agent settings...');
         // Reload agents after successful creation and select the new agent
         await loadAgentSettings(true);
+        console.log('✅ Agent settings reloaded, closing modal...');
         onClose();
       } else {
         const errorData = await response.json();
-        console.error('Failed to create agent:', errorData.error || 'Unknown error');
+        console.error('❌ Failed to create agent:', errorData.error || 'Unknown error');
         alert('Failed to create agent: ' + (errorData.error || 'Unknown error'));
       }
     } catch (error) {
       console.error('Error creating agent:', error);
-      alert('Error creating agent. Please try again.');
+      alert('Error creating agent: ' + (error instanceof Error ? error.message : 'Unknown error'));
     } finally {
       setIsCreating(false);
+      setIsScrapingContent(false);
     }
   };
 
@@ -530,7 +574,7 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
                 {isCreating ? (
                   <>
                     <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                    Creating...
+                    {isScrapingContent ? 'Scraping website...' : 'Creating agent...'}
                   </>
                 ) : (
                   'Create Agent'
@@ -542,4 +586,4 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
       </div>
     </div>
   );
-}
+} 
