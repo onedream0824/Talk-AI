@@ -32,6 +32,17 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
       }, { status: 400 });
     }
 
+    // Validate plan is a valid subscription tier
+    const validPlans = ['starter', 'professional', 'business', 'enterprise'];
+    const normalizedPlan = plan?.toLowerCase() || 'starter';
+    if (!validPlans.includes(normalizedPlan)) {
+      return Response.json({ 
+        error: 'Invalid subscription plan',
+        validPlans,
+        received: plan
+      }, { status: 400 });
+    }
+
     // Get authenticated user from JWT token
     const authHeader = request.headers.get('Authorization');
     if (!authHeader?.startsWith('Bearer ')) {
@@ -76,6 +87,19 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
         const orgEmail = user.email || '';
         const baseSlug = 'personal-' + orgEmail.replace(/[^a-z0-9]/gi, '-').toLowerCase();
         
+        // Determine max_agents based on the selected plan
+        const getMaxAgentsForPlan = (planName: string): number => {
+          switch (planName.toLowerCase()) {
+            case 'starter': return 1;
+            case 'professional': return 3;
+            case 'business': return 5;
+            case 'enterprise': return -1; // unlimited
+            default: return 1; // fallback to starter
+          }
+        };
+
+        const maxAgents = getMaxAgentsForPlan(normalizedPlan);
+
         // Create organization
         const { data: newOrg, error: orgError } = await supabase
           .from('organizations')
@@ -83,8 +107,9 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
             name: `${displayName}'s Organization`,
             slug: baseSlug + '-' + Date.now(), // Add timestamp to ensure uniqueness
             billing_email: orgEmail,
+            subscription_tier: normalizedPlan, // Use the validated and normalized plan
             max_members: 5,
-            max_agents: 1
+            max_agents: maxAgents
           })
           .select()
           .single();
@@ -148,8 +173,50 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     console.log('Organization verified:', {
       organizationId: organization.id,
       organizationName: organization.name,
-      userRole
+      userRole,
+      maxAgents: organization.max_agents,
+      subscriptionTier: organization.subscription_tier
     });
+
+    // Check agent limits before creating
+    const { data: currentAgents, error: countError } = await supabase
+      .from('voice_agents')
+      .select('id, domain, status')
+      .eq('organization_id', organization.id)
+      .eq('status', 'active');
+
+    if (countError) {
+      console.error('Failed to count existing agents:', countError);
+      return Response.json({ 
+        error: 'Failed to validate agent limits' 
+      }, { status: 500 });
+    }
+
+    const currentAgentCount = currentAgents?.length || 0;
+    const maxAgents = organization.max_agents;
+
+    console.log('Agent limit check:', {
+      currentAgentCount,
+      maxAgents,
+      subscriptionTier: organization.subscription_tier
+    });
+
+    // Check if organization has reached its agent limit
+    if (maxAgents !== -1 && currentAgentCount >= maxAgents) {
+      const upgradeUrl = '/pricing'; // Could be made configurable
+      
+      return Response.json({ 
+        error: 'Agent limit reached',
+        message: `Your ${organization.subscription_tier} plan allows up to ${maxAgents} agent${maxAgents === 1 ? '' : 's'}, but you already have ${currentAgentCount}. Please upgrade your plan to create more agents.`,
+        details: {
+          currentCount: currentAgentCount,
+          maxAllowed: maxAgents,
+          subscriptionTier: organization.subscription_tier,
+          upgradeUrl,
+          existingAgents: currentAgents?.map(a => ({ domain: a.domain, status: a.status })) || []
+        }
+      }, { status: 403 });
+    }
 
     // Validate domain isn't already in use by this organization
     const { data: existingAgents, error: checkError } = await supabase
@@ -207,33 +274,33 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     // If no content management content, use provided scraped content or fetch it
     if (!finalScrapedContent) {
       finalScrapedContent = scrapedContent || '';
-      
-      if (!finalScrapedContent) {
-        try {
+    
+    if (!finalScrapedContent) {
+      try {
           console.log('No content available, fetching from domain:', domain);
-          const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`, {
-            method: 'GET',
-            headers: { 'Accept': 'application/json' }
-          });
-          
-          if (scrapeResponse.ok) {
-            const scrapeData = await scrapeResponse.json();
-            finalScrapedContent = scrapeData.content || '';
-            console.log('Scraped content length:', finalScrapedContent.length);
-          } else {
-            console.warn('Failed to scrape domain, using fallback content');
-            finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
-          }
-        } catch (scrapeError) {
-          console.warn('Scraping error, using fallback content:', scrapeError);
+        const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`, {
+          method: 'GET',
+          headers: { 'Accept': 'application/json' }
+        });
+        
+        if (scrapeResponse.ok) {
+          const scrapeData = await scrapeResponse.json();
+          finalScrapedContent = scrapeData.content || '';
+          console.log('Scraped content length:', finalScrapedContent.length);
+        } else {
+          console.warn('Failed to scrape domain, using fallback content');
           finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
+        }
+      } catch (scrapeError) {
+        console.warn('Scraping error, using fallback content:', scrapeError);
+        finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
         }
       }
     }
 
     // Create VAPI assistant with comprehensive schema
     const firstMessage = `Hi! Welcome to ${domain}. How can I help you today?`;
-
+    
     // Generate voice assistant name
     const voiceName = voicePreference === 'male' ? 'Alex' : 'Sarah';
     const businessName = domain.replace(/\.(com|net|org|au|co\.uk)$/i, '').split('.').pop() || domain;
