@@ -568,7 +568,7 @@ Visitors typically want to:
                 path: contentSource === 'file' ? `/uploaded/${uploadedFileName || 'content'}` : '/',
                 content: finalScrapedContent,
                 content_type: 'text',
-                source_type: contentSource === 'manual' ? 'manual' : contentSource === 'file' ? 'file' : 'scraped',
+                source_type: contentSource === 'manual' ? 'manual' : contentSource === 'file' ? 'uploaded' : 'scraped',
                 source_file_name: contentSource === 'file' ? uploadedFileName : undefined,
                 status: 'active',
                 is_primary: true,

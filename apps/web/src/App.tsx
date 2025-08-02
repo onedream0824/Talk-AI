@@ -249,8 +249,8 @@ function SnippetRouteHandler() {
 
       console.log('✅ User authentication verified');
 
-      // First, scrape the domain for content if needed
-      let scrapedContent = userData.scrapedContent;
+      // First, use uploaded file content, then scraped content, then scrape if needed
+      let scrapedContent = userData.fallbackContent || userData.scrapedContent;
       if (!scrapedContent && userData.domain) {
         console.log('🔍 Scraping domain:', userData.domain);
         try {
@@ -273,7 +273,8 @@ function SnippetRouteHandler() {
           console.warn('Scraping failed, continuing without content:', scrapeError);
         }
       } else {
-        console.log('📄 Using existing scraped content, length:', scrapedContent?.length || 0);
+        const contentSource = userData.fallbackContent ? 'uploaded file' : 'existing scraped content';
+        console.log(`📄 Using ${contentSource}, length:`, scrapedContent?.length || 0);
       }
 
       console.log('🔑 Using auth session from AuthProvider...');
