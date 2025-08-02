@@ -11,11 +11,14 @@ import {
   TrendingUp,
   TrendingDown,
   Minus,
-  Star
+  Star,
+  Bot
 } from 'lucide-react';
 import { useConversations } from '../../hooks/useDashboardHooks';
+import { useDashboard } from '../../contexts/DashboardContext';
 
 export default function ConversationsSection() {
+  const { selectedAgent } = useDashboard();
   const { conversations, isLoading, hasMore, fetchConversations, loadMore } = useConversations();
   const [selectedConversation, setSelectedConversation] = useState<any | null>(null);
 
@@ -94,6 +97,21 @@ export default function ConversationsSection() {
     }
   };
 
+  // Show message if no agent is selected
+  if (!selectedAgent) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <Bot className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          Select an Agent to View Conversations
+        </h3>
+        <p className="text-gray-600 dark:text-gray-400">
+          Use the agent selector in the header above to choose which agent's conversations you want to view.
+        </p>
+      </div>
+    );
+  }
+
   if (isLoading && conversations.length === 0) {
     return (
       <div className="space-y-6">
@@ -111,7 +129,7 @@ export default function ConversationsSection() {
     <div className="space-y-6">
       {/* Header */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between mb-4">
           <div>
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Conversation History</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
@@ -122,6 +140,17 @@ export default function ConversationsSection() {
             <div className="text-2xl font-bold text-purple-600">{conversations.length}</div>
             <div className="text-xs text-gray-500 dark:text-gray-400">Total conversations</div>
           </div>
+        </div>
+        
+        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <p className="text-sm text-blue-800 dark:text-blue-200">
+            <strong>Viewing conversations for:</strong> {selectedAgent.domain}
+            <br />
+            <span className="text-blue-600 dark:text-blue-300">
+              Voice: {selectedAgent.voicePreference} • 
+              Status: <span className="capitalize">{selectedAgent.status}</span>
+            </span>
+          </p>
         </div>
       </div>
 

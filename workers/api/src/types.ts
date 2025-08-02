@@ -116,6 +116,7 @@ export interface PricingResponse {
 export interface PricingTier {
   name: 'starter' | 'professional' | 'business' | 'enterprise';
   conversationLimit: number; // -1 for unlimited
+  agentLimit: number; // -1 for unlimited, max number of voice agents
   dailyPrice: number; // in cents, -1 for contact us
   monthlyPrice: number; // in cents, -1 for contact us
   description: string;

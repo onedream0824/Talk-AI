@@ -60,16 +60,25 @@ export async function getContentPages(request: Request, env: any): Promise<Respo
     const url = new URL(request.url);
     const status = url.searchParams.get('status');
     const search = url.searchParams.get('search');
+    const agentId = url.searchParams.get('agent_id'); // New: filter by specific agent
 
     const { organizationId, supabase } = await getAuthenticatedContext(request, env);
 
     let query = supabase
       .from('content_pages')
-      .select('*')
+      .select(`
+        *,
+        voice_agents!inner(id, domain, status)
+      `)
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false });
 
-    // Apply filters
+    // Filter by specific agent if provided
+    if (agentId) {
+      query = query.eq('voice_agent_id', agentId);
+    }
+
+    // Apply other filters
     if (status) {
       query = query.eq('status', status);
     }
@@ -87,7 +96,8 @@ export async function getContentPages(request: Request, env: any): Promise<Respo
     return Response.json({
       success: true,
       pages: pages || [],
-      total: pages?.length || 0
+      total: pages?.length || 0,
+      agentFilter: agentId // Include which agent was filtered for frontend context
     });
 
   } catch (error: any) {
@@ -108,10 +118,13 @@ export async function getContentPage(request: Request, env: any): Promise<Respon
 
     const { organizationId, supabase } = await getAuthenticatedContext(request, env);
 
-    // Get the page
+    // Get the page with agent information
     const { data: page, error: pageError } = await supabase
       .from('content_pages')
-      .select('*')
+      .select(`
+        *,
+        voice_agents!inner(id, domain, status)
+      `)
       .eq('id', pageId)
       .eq('organization_id', organizationId)
       .single();
@@ -150,13 +163,34 @@ export async function createContentPage(request: Request, env: any): Promise<Res
       content,
       content_type = 'text',
       excerpt,
-      status = 'active'
+      status = 'active',
+      voice_agent_id // New: require agent ID for content creation
     } = body;
 
     // Validation
     if (!title || !path || !content) {
       return Response.json({ 
         error: 'Missing required fields: title, path, content' 
+      }, { status: 400 });
+    }
+
+    if (!voice_agent_id) {
+      return Response.json({ 
+        error: 'Missing required field: voice_agent_id. Content must be linked to a specific agent.' 
+      }, { status: 400 });
+    }
+
+    // Verify the agent belongs to the user's organization
+    const { data: agent, error: agentError } = await supabase
+      .from('voice_agents')
+      .select('id, domain')
+      .eq('id', voice_agent_id)
+      .eq('organization_id', organizationId)
+      .single();
+
+    if (agentError || !agent) {
+      return Response.json({ 
+        error: 'Invalid agent ID or agent does not belong to your organization' 
       }, { status: 400 });
     }
 
@@ -167,14 +201,14 @@ export async function createContentPage(request: Request, env: any): Promise<Res
       .replace(/\s+/g, '-')
       .trim();
 
-    // Generate unique slug if conflict
+    // Generate unique slug if conflict (check within same agent)
     let uniqueSlug = finalSlug;
     let counter = 1;
     while (true) {
       const { data: existing } = await supabase
         .from('content_pages')
         .select('id')
-        .eq('organization_id', organizationId)
+        .eq('voice_agent_id', voice_agent_id)
         .eq('slug', uniqueSlug)
         .single();
       
@@ -183,10 +217,11 @@ export async function createContentPage(request: Request, env: any): Promise<Res
       counter++;
     }
 
-    // Create the page with simplified fields
+    // Create the page with agent relationship
     const { data: newPage, error } = await supabase
       .from('content_pages')
       .insert({
+        voice_agent_id,
         organization_id: organizationId,
         user_id: user.id,
         title,
@@ -322,16 +357,41 @@ export async function deleteContentPage(request: Request, env: any): Promise<Res
   }
 }
 
-// Simplified content files endpoint (for future use)
+// Get all content files for organization
 export async function getContentFiles(request: Request, env: any): Promise<Response> {
   try {
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status');
+    const search = url.searchParams.get('search');
+    const agentId = url.searchParams.get('agent_id'); // Filter by specific agent
+
     const { organizationId, supabase } = await getAuthenticatedContext(request, env);
 
-    const { data: files, error } = await supabase
+    let query = supabase
       .from('content_files')
-      .select('*')
+      .select(`
+        *,
+        voice_agents!inner(id, domain, status)
+      `)
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false });
+
+    // Filter by specific agent if provided
+    if (agentId) {
+      query = query.eq('voice_agent_id', agentId);
+    }
+
+    // Filter by status if provided
+    if (status && status !== 'all') {
+      query = query.eq('status', status);
+    }
+
+    // Search in title and filename if provided
+    if (search) {
+      query = query.or(`title.ilike.%${search}%,filename.ilike.%${search}%`);
+    }
+
+    const { data: files, error } = await query;
 
     if (error) {
       console.error('Error fetching content files:', error);
@@ -341,7 +401,8 @@ export async function getContentFiles(request: Request, env: any): Promise<Respo
     return Response.json({
       success: true,
       files: files || [],
-      total: files?.length || 0
+      total: files?.length || 0,
+      agentFilter: agentId // Include agent filter context
     });
 
   } catch (error: any) {

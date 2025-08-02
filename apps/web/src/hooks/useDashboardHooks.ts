@@ -304,7 +304,7 @@ export function useAgentSettings() {
  * Hook for managing conversations data
  */
 export function useConversations() {
-  const { settings } = useDashboard();
+  const { selectedAgent } = useDashboard();
   const { user, session } = useAuth();
   const [conversations, setConversations] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -312,7 +312,7 @@ export function useConversations() {
   const [cursor, setCursor] = useState<string | null>(null);
 
   const fetchConversations = async (loadMore = false) => {
-    if (!settings?.agentId || !session?.access_token) return;
+    if (!selectedAgent?.assistantId || !session?.access_token) return;
 
     setIsLoading(true);
     try {
@@ -321,7 +321,7 @@ export function useConversations() {
         ? '/api/vapi/calls'
         : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/vapi/calls`;
 
-      const response = await fetch(`${apiUrl}?assistantId=${settings.assistantId}${cursor ? `&cursor=${cursor}` : ''}`, {
+      const response = await fetch(`${apiUrl}?assistantId=${selectedAgent.assistantId}${cursor ? `&cursor=${cursor}` : ''}`, {
         headers: {
           'Authorization': `Bearer ${session.access_token}`
         }
@@ -355,12 +355,15 @@ export function useConversations() {
     }
   };
 
-  // Load conversations when component mounts or agentId changes
+  // Load conversations when component mounts or selectedAgent changes
   useEffect(() => {
-    if (settings?.agentId) {
+    if (selectedAgent?.assistantId) {
+      setConversations([]); // Clear previous conversations when switching agents
+      setCursor(null); // Reset cursor
+      setHasMore(true); // Reset hasMore
       fetchConversations();
     }
-  }, [settings?.agentId, session?.access_token]);
+  }, [selectedAgent?.assistantId, session?.access_token]);
 
   return {
     conversations,
@@ -375,7 +378,7 @@ export function useConversations() {
  * Hook for managing overview/analytics data
  */
 export function useOverviewStats() {
-  const { settings } = useDashboard();
+  const { selectedAgent } = useDashboard();
   const { session } = useAuth();
   
   const [overviewStats, setOverviewStats] = useState({
@@ -386,7 +389,7 @@ export function useOverviewStats() {
   });
 
   const fetchOverviewStats = async () => {
-    if (!settings?.agentId || !session?.access_token) {
+    if (!selectedAgent?.assistantId || !session?.access_token) {
       setOverviewStats(prev => ({ ...prev, isLoading: false }));
       return;
     }
@@ -397,7 +400,7 @@ export function useOverviewStats() {
         ? '/api/vapi/calls'
         : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/vapi/calls`;
 
-      const response = await fetch(`${apiUrl}?assistantId=${settings.assistantId}&limit=5`, {
+      const response = await fetch(`${apiUrl}?assistantId=${selectedAgent.assistantId}&limit=5`, {
         headers: {
           'Authorization': `Bearer ${session.access_token}`
         }
@@ -426,10 +429,13 @@ export function useOverviewStats() {
     }
   };
 
-  // Load stats when component mounts or agentId changes
+  // Load stats when component mounts or selectedAgent changes
   useEffect(() => {
-    fetchOverviewStats();
-  }, [settings?.agentId, session?.access_token]);
+    if (selectedAgent?.assistantId) {
+      setOverviewStats(prev => ({ ...prev, isLoading: true })); // Set loading when switching agents
+      fetchOverviewStats();
+    }
+  }, [selectedAgent?.assistantId, session?.access_token]);
 
   return {
     ...overviewStats,

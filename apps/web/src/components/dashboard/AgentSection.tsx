@@ -447,7 +447,8 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
         scrapedContent: scrapedContent,
         plan: currentOrganization?.subscription_tier || 'starter',
         userEmail: user?.email || '',
-        userName: formData.businessName.trim()
+        userName: formData.businessName.trim(),
+        contentSource: 'scraping' // Dashboard always scrapes content
       };
 
       console.log('📡 Making API request with payload:', {

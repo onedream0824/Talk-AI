@@ -304,7 +304,10 @@ function SnippetRouteHandler() {
         scrapedContent: scrapedContent,
         plan: userData.selectedPlan || 'starter',
         userEmail: authenticatedUserEmail, // Always use authenticated user's email
-        userName: userData.customerName || session.user?.user_metadata?.full_name || authenticatedUserEmail.split('@')[0] || 'User'
+        userName: userData.customerName || session.user?.user_metadata?.full_name || authenticatedUserEmail.split('@')[0] || 'User',
+        contentSource: userData.contentSource || 'scraping', // Add content source info
+        uploadedFileName: userData.uploadedFileName, // Add filename for file uploads
+        fallbackContent: userData.fallbackContent // Add fallback content if available
       };
       
       console.log('📡 Request payload:', requestPayload);

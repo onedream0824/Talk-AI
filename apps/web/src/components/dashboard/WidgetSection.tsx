@@ -1,9 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import {
   Play,
   Bot,
-  Volume2,
-  MessageCircle,
   Code,
   Palette,
   Globe,
@@ -11,10 +9,12 @@ import {
   Shield
 } from 'lucide-react';
 import { useWidgetCustomization } from '../../hooks/useDashboardHooks';
+import { useDashboard } from '../../contexts/DashboardContext';
 import VapiWidgetPreview from '../VapiWidgetPreview';
 
 export default function WidgetSection() {
-  const { settings, widgetPreview, updateWidgetSetting, copyWidgetCode } = useWidgetCustomization();
+  const { updateWidgetSetting } = useWidgetCustomization();
+  const { agents, selectedAgent, agentLimitInfo } = useDashboard();
 
   // Widget settings state (local to this component for customization)
   const [widgetSettings, setWidgetSettings] = useState({
@@ -33,22 +33,23 @@ export default function WidgetSection() {
     termsContent: ''
   });
 
-  // Initialize widget settings from existing settings
+  // Initialize widget settings from selected agent
   useEffect(() => {
-    if (settings) {
-      const companyName = settings.domain ? 
-        settings.domain.replace(/^www\./, '').replace(/\.(com|org|net|io|co|ai)$/, '') : 
+    if (selectedAgent) {
+      const companyName = selectedAgent.domain ? 
+        selectedAgent.domain.replace(/^www\./, '').replace(/\.(com|org|net|io|co|ai)$/, '') : 
         'AI Assistant';
       
       setWidgetSettings(prev => ({
         ...prev,
         mainLabel: `Talk with ${companyName}`,
-        theme: settings.customization?.theme || 'light',
-        position: settings.customization?.position || 'bottom-right'
+        theme: selectedAgent.customization?.theme || 'light',
+        position: selectedAgent.customization?.position || 'bottom-right'
       }));
     }
-  }, [settings]);
+  }, [selectedAgent]);
 
+  // Update widget settings and also global context
   const updateLocalWidgetSetting = (key: string, value: any) => {
     setWidgetSettings(prev => ({
       ...prev,
@@ -79,7 +80,7 @@ export default function WidgetSection() {
   local-storage-key="talkai_widget_consent" 
   show-transcript="true" 
   public-key="${publicKey}" 
-  assistant-id="${settings?.assistantId || ''}">
+  assistant-id="${selectedAgent?.assistantId || ''}">
 </vapi-widget>
 <script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
   };
@@ -93,110 +94,105 @@ export default function WidgetSection() {
     }
   };
 
-  if (!settings) {
+  // Show loading state if no agents loaded yet
+  if (!agents || agents.length === 0) {
     return (
       <div className="flex items-center justify-center h-64">
         <div className="text-center">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Loading widget settings...</p>
+          <p className="text-gray-600 dark:text-gray-400">Loading agents...</p>
         </div>
+      </div>
+    );
+  }
+
+  // Show message if no selected agent
+  if (!selectedAgent) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <Palette className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          {agents.length > 1 
+            ? 'Select an Agent to Customize Widget' 
+            : 'No Agents Available'
+          }
+        </h3>
+        <p className="text-gray-600 dark:text-gray-400 mb-6">
+          {agents.length > 1 
+            ? 'Use the agent selector in the header above to choose which agent\'s widget you want to customize.'
+            : 'Create a voice agent first to customize its widget appearance.'
+          }
+        </p>
+        {agents.length === 0 && (
+          <button
+            onClick={() => window.location.href = '/dashboard/voice-agent'}
+            className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center mx-auto"
+          >
+            <Bot className="w-5 h-5 mr-2" />
+            Create Voice Agent
+          </button>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Live Widget Preview & Controls */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        {/* Widget Info */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-          <div className="flex items-center mb-4">
-            <Play className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Live Widget Preview</h3>
+      {/* Header with Widget Info */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center">
+            <Palette className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+              Widget Playground
+            </h2>
           </div>
-          
-          {settings?.assistantId ? (
-            <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
-              <div className="flex items-start">
-                <div className="w-4 h-4 bg-blue-600 rounded-full mr-3 mt-0.5"></div>
-                <div>
-                  <h4 className="font-medium text-blue-800 dark:text-blue-200 mb-1">Widget Active</h4>
-                  <p className="text-sm text-blue-700 dark:text-blue-300">
-                    Your widget is now live on this page in the <strong>{widgetSettings.position}</strong> position. 
-                    Customize the settings below to see real-time changes!
-                  </p>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="bg-gray-50 dark:bg-gray-900/50 rounded-lg p-6 text-center">
-              <Bot className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-              <h4 className="font-medium text-gray-700 dark:text-gray-300 mb-2">No Assistant Configured</h4>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Configure your Voice Agent first to see the live widget
-              </p>
-            </div>
-          )}
-
-          {/* Render the actual widget */}
-          {settings?.assistantId && (
-            <VapiWidgetPreview 
-              settings={{
-                ...widgetSettings,
-                publicKey: import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f',
-                assistantId: settings.assistantId,
-                requireConsent: true,
-                localStorageKey: 'talkai_widget_consent',
-                showTranscript: true
-              }}
-            />
-          )}
-        </div>
-
-        {/* Mode Selection */}
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-          <div className="flex items-center mb-6">
-            <Volume2 className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Mode</h3>
-          </div>
-          
-          <div className="grid grid-cols-2 gap-4">
-            <button
-              onClick={() => updateLocalWidgetSetting('mode', 'voice')}
-              className={`p-4 rounded-lg border-2 transition-colors ${
-                widgetSettings.mode === 'voice'
-                  ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
-                  : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
-              }`}
-            >
-              <div className="text-center">
-                <Volume2 className="w-8 h-8 mx-auto mb-2 text-purple-600 dark:text-purple-400" />
-                <div className="font-medium text-gray-900 dark:text-gray-100">Voice</div>
-                <div className="text-sm text-gray-500 dark:text-gray-400">Audio conversations</div>
-              </div>
-            </button>
-            
-            <button
-              onClick={() => updateLocalWidgetSetting('mode', 'text')}
-              className={`p-4 rounded-lg border-2 transition-colors ${
-                widgetSettings.mode === 'text'
-                  ? 'border-purple-500 bg-purple-50 dark:bg-purple-900/20'
-                  : 'border-gray-200 dark:border-gray-600 hover:border-gray-300 dark:hover:border-gray-500'
-              }`}
-            >
-              <div className="text-center">
-                <MessageCircle className="w-8 h-8 mx-auto mb-2 text-purple-600 dark:text-purple-400" />
-                <div className="font-medium text-gray-900 dark:text-gray-100">Text</div>
-                <div className="text-sm text-gray-500 dark:text-gray-400">Text-based chat</div>
-              </div>
-            </button>
+          <div className="text-sm text-gray-600 dark:text-gray-400">
+            Customizing: <span className="font-medium">{selectedAgent.domain}</span>
           </div>
         </div>
+        
+        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <p className="text-sm text-blue-800 dark:text-blue-200">
+            <strong>Active Agent:</strong> {selectedAgent.domain}
+            <br />
+            <span className="text-blue-600 dark:text-blue-300">
+              Voice: {selectedAgent.voicePreference} • 
+              Status: <span className="capitalize">{selectedAgent.status}</span> • 
+              Plan: <span className="capitalize">{selectedAgent.plan}</span>
+            </span>
+          </p>
+        </div>
+      </div>
+
+      {/* Live Widget Preview */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center mb-4">
+          <Play className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Live Widget Preview</h3>
+        </div>
+        
+        {selectedAgent?.assistantId ? (
+          <VapiWidgetPreview 
+            settings={{
+              ...widgetSettings,
+              publicKey: import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f',
+              assistantId: selectedAgent.assistantId,
+              requireConsent: true,
+              localStorageKey: 'talkai_widget_consent',
+              showTranscript: true
+            }}
+          />
+        ) : (
+          <div className="relative w-full h-64 bg-gray-100 dark:bg-gray-900 rounded-lg flex items-center justify-center text-gray-500 dark:text-gray-400">
+            No Assistant ID available for preview
+          </div>
+        )}
       </div>
 
       {/* Widget Embed Code */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-6">
+        <div className="flex items-center mb-4">
           <Code className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Embed Code</h3>
         </div>
@@ -206,29 +202,12 @@ export default function WidgetSection() {
             {generateWidgetCode()}
           </code>
         </div>
-        
-        <div className="flex space-x-2">
-          <button
-            onClick={copyCode}
-            className="flex-1 bg-gray-600 hover:bg-gray-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
-          >
-            Copy Code
-          </button>
-          <button
-            onClick={() => {
-              const blob = new Blob([generateWidgetCode()], { type: 'text/html' });
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url;
-              a.download = 'talkai-widget.html';
-              a.click();
-              URL.revokeObjectURL(url);
-            }}
-            className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-2 px-4 rounded-lg transition-colors"
-          >
-            ⬇ Download
-          </button>
-        </div>
+        <button
+          onClick={copyCode}
+          className="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-medium flex items-center justify-center"
+        >
+          <Code className="w-4 h-4 mr-2" /> Copy Code
+        </button>
       </div>
 
       {/* Appearance */}
@@ -443,4 +422,4 @@ export default function WidgetSection() {
       </div>
     </div>
   );
-} 
+}

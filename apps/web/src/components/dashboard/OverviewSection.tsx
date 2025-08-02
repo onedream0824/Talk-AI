@@ -5,13 +5,14 @@ import {
   Globe, 
   Clock, 
   ChevronRight,
-  RefreshCw
+  RefreshCw,
+  Activity
 } from 'lucide-react';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useOverviewStats } from '../../hooks/useDashboardHooks';
 
 export default function OverviewSection() {
-  const { settings } = useDashboard();
+  const { selectedAgent, agents } = useDashboard();
   const { totalCalls, avgDuration, recentCalls, isLoading, refreshStats } = useOverviewStats();
 
   // Format duration for display
@@ -50,19 +51,55 @@ export default function OverviewSection() {
     }
   };
 
-  if (!settings) {
+  // Show message if no agent is selected
+  if (!selectedAgent) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Loading agent settings...</p>
-        </div>
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <Bot className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          Select an Agent to View Overview
+        </h3>
+        <p className="text-gray-600 dark:text-gray-400">
+          Use the agent selector in the header above to choose which agent's performance you want to view.
+        </p>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
+      {/* Agent Context Header */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Agent Overview</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+              Performance metrics and recent activity
+            </p>
+          </div>
+          <button
+            onClick={refreshStats}
+            disabled={isLoading}
+            className="flex items-center px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
+        
+        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <p className="text-sm text-blue-800 dark:text-blue-200">
+            <strong>Viewing overview for:</strong> {selectedAgent.domain}
+            <br />
+            <span className="text-blue-600 dark:text-blue-300">
+              Voice: {selectedAgent.voicePreference} • 
+              Status: <span className="capitalize">{selectedAgent.status}</span> • 
+              Plan: <span className="capitalize">{selectedAgent.plan}</span>
+            </span>
+          </p>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
@@ -71,8 +108,8 @@ export default function OverviewSection() {
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Status</p>
-              <p className="text-lg font-semibold text-green-600 dark:text-green-400">
-                {settings.assistantId ? 'Active' : 'Inactive'}
+              <p className="text-lg font-semibold text-green-600 dark:text-green-400 capitalize">
+                {selectedAgent.status || 'Unknown'}
               </p>
             </div>
           </div>
@@ -103,7 +140,7 @@ export default function OverviewSection() {
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Domain</p>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">{settings.domain || 'Not Set'}</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">{selectedAgent.domain || 'Not Set'}</p>
             </div>
           </div>
         </div>
@@ -171,24 +208,24 @@ export default function OverviewSection() {
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Quick Actions</h3>
           <div className="space-y-3">
             <button 
-              onClick={() => window.open(settings.domain ? `https://${settings.domain}` : '#', '_blank')}
+              onClick={() => window.open(selectedAgent.domain ? `https://${selectedAgent.domain}` : '#', '_blank')}
               className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors"
-              disabled={!settings.domain}
+              disabled={!selectedAgent.domain}
             >
               <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {settings.domain ? 'Visit Your Website' : 'No Domain Set'}
+                {selectedAgent.domain ? 'Visit Your Website' : 'No Domain Set'}
               </span>
               <ChevronRight className="w-4 h-4 text-gray-400" />
             </button>
             <button 
               onClick={() => {
                 const element = document.createElement('a');
-                element.href = `data:text/plain;charset=utf-8,${encodeURIComponent(settings.assistantId || 'No Assistant ID')}`;
+                element.href = `data:text/plain;charset=utf-8,${encodeURIComponent(selectedAgent.assistantId || 'No Assistant ID')}`;
                 element.download = 'assistant-id.txt';
                 element.click();
               }}
               className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors"
-              disabled={!settings.assistantId}
+              disabled={!selectedAgent.assistantId}
             >
               <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Download Assistant ID</span>
               <ChevronRight className="w-4 h-4 text-gray-400" />

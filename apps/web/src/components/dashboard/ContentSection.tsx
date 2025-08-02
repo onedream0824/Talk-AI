@@ -18,6 +18,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../AuthProvider';
+import { useDashboard } from '../../contexts/DashboardContext';
 
 // Simplified interfaces for core functionality
 interface ContentPage {
@@ -39,6 +40,7 @@ interface ContentPage {
 
 export default function ContentSection() {
   const { session } = useAuth();
+  const { selectedAgent } = useDashboard();
   
   // State management
   const [pages, setPages] = useState<ContentPage[]>([]);
@@ -77,11 +79,16 @@ export default function ContentSection() {
       const params = new URLSearchParams();
       if (statusFilter !== 'all') params.append('status', statusFilter);
       if (searchTerm) params.append('search', searchTerm);
+      // Add agent filter - only show content for selected agent
+      if (selectedAgent?.id) {
+        params.append('agent_id', selectedAgent.id);
+      }
 
       console.log('LoadContentPages: Making API call', {
         hasToken: !!session?.access_token,
         tokenLength: session?.access_token?.length,
-        params: params.toString()
+        params: params.toString(),
+        selectedAgentId: selectedAgent?.id
       });
 
       const response = await fetch(`/api/content/pages?${params}`, {
@@ -129,6 +136,11 @@ export default function ContentSection() {
         throw new Error('No authentication session found. Please refresh the page and try again.');
       }
 
+      // Validate selected agent for new content
+      if (!selectedAgent?.id && !editingPage) {
+        throw new Error('Please select an agent before creating content.');
+      }
+
       const isEditing = !!editingPage;
       const url = '/api/content/page';
       const method = isEditing ? 'PUT' : 'POST';
@@ -139,9 +151,10 @@ export default function ContentSection() {
         slug: formData.slug || generateSlug(formData.title)
       };
       
+      // Add voice_agent_id for new content
       const payload = isEditing 
         ? { id: editingPage.id, ...dataWithSlug }
-        : dataWithSlug;
+        : { ...dataWithSlug, voice_agent_id: selectedAgent.id };
 
       console.log('SaveContentPage: Making API call', {
         method,
@@ -253,12 +266,12 @@ export default function ContentSection() {
       .trim();
   };
 
-  // Load data on component mount
+  // Load data on component mount and when agent changes
   useEffect(() => {
     if (session?.access_token) {
       loadContentPages();
     }
-  }, [session, searchTerm, statusFilter]);
+  }, [session, searchTerm, statusFilter, selectedAgent]);
 
   // Filter pages based on search and status
   const filteredPages = pages.filter(page => {
@@ -271,8 +284,45 @@ export default function ContentSection() {
     return matchesSearch && matchesStatus;
   });
 
+  // Show message if no agent is selected
+  if (!selectedAgent) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <FileText className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
+          Select an Agent to Manage Content
+        </h3>
+        <p className="text-gray-600 dark:text-gray-400">
+          Use the agent selector in the header above to choose which agent's training content you want to manage.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {/* Agent Context Header */}
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Content Management</h3>
+            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
+              Manage training content and knowledge base for your AI agent
+            </p>
+          </div>
+        </div>
+        
+        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+          <p className="text-sm text-blue-800 dark:text-blue-200">
+            <strong>Managing content for:</strong> {selectedAgent.domain}
+            <br />
+            <span className="text-blue-600 dark:text-blue-300">
+              Voice: {selectedAgent.voicePreference} • 
+              Status: <span className="capitalize">{selectedAgent.status}</span>
+            </span>
+          </p>
+        </div>
+      </div>
 
       {/* Error Display */}
       {error && (

@@ -10,6 +10,7 @@ const PRICING_TIERS: PricingTier[] = [
   { 
     name: 'starter', 
     conversationLimit: 100, 
+    agentLimit: 1, // 1 voice agent
     dailyPrice: 500, // $5.00/day
     monthlyPrice: 15000, // $150/month (30 days)
     description: 'Perfect for small websites',
@@ -18,6 +19,7 @@ const PRICING_TIERS: PricingTier[] = [
   { 
     name: 'professional', 
     conversationLimit: 500, 
+    agentLimit: 3, // Up to 3 voice agents
     dailyPrice: 2000, // $20.00/day
     monthlyPrice: 60000, // $600/month (30 days)
     description: 'Ideal for growing businesses',
@@ -26,6 +28,7 @@ const PRICING_TIERS: PricingTier[] = [
   { 
     name: 'business', 
     conversationLimit: 1000, 
+    agentLimit: 5, // Up to 5 voice agents
     dailyPrice: 3000, // $30.00/day
     monthlyPrice: 90000, // $900/month (30 days)
     description: 'Perfect for scaling companies',
@@ -34,6 +37,7 @@ const PRICING_TIERS: PricingTier[] = [
   { 
     name: 'enterprise', 
     conversationLimit: -1, // Unlimited
+    agentLimit: -1, // Unlimited voice agents
     dailyPrice: -1, // Contact us
     monthlyPrice: -1, // Contact us
     description: 'Custom solutions for enterprise'

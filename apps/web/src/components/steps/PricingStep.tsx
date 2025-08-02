@@ -29,6 +29,7 @@ export default function PricingStep() {
       monthlyPrice: 150,
       conversationLimit: 100,
       features: [
+        '1 voice agent',
         'Up to 100 conversations/month',
         'Basic voice customization',
         'Email support',
@@ -46,6 +47,7 @@ export default function PricingStep() {
       monthlyPrice: 600,
       conversationLimit: 500,
       features: [
+        'Up to 3 voice agents',
         'Up to 500 conversations/month',
         'Premium voice models',
         'Priority support',
@@ -64,6 +66,7 @@ export default function PricingStep() {
       monthlyPrice: 900,
       conversationLimit: 1000,
       features: [
+        'Up to 5 voice agents',
         'Up to 1,000 conversations/month',
         'Enterprise voice models',
         'Dedicated support',
@@ -81,6 +84,7 @@ export default function PricingStep() {
       monthlyPrice: -1, // Contact us
       conversationLimit: -1, // Unlimited
       features: [
+        'Unlimited voice agents',
         'Unlimited conversations',
         'Custom voice training',
         '24/7 dedicated support',

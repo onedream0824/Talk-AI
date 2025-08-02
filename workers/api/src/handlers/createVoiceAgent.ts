@@ -8,12 +8,25 @@ interface CreateVoiceAgentRequest {
   plan: string;
   userEmail: string;
   userName: string;
+  contentSource?: 'scraping' | 'file' | 'manual';
+  uploadedFileName?: string;
+  fallbackContent?: string;
 }
 
 // Main agent creation function for authenticated users
 export async function createVoiceAgent(request: Request, env: any): Promise<Response> {
   try {
-    const { domain, voicePreference, scrapedContent, plan, userEmail, userName }: CreateVoiceAgentRequest = await request.json();
+    const { 
+    domain, 
+    voicePreference, 
+    scrapedContent, 
+    plan, 
+    userEmail, 
+    userName,
+    contentSource = 'scraping', // Default to scraping for backward compatibility
+    uploadedFileName,
+    fallbackContent
+  }: CreateVoiceAgentRequest = await request.json();
 
     console.log('Creating voice agent for authenticated user:', {
       domain,
@@ -248,6 +261,7 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
 
     // Get content from content management system first, fallback to scraped content
     let finalScrapedContent = '';
+    let contentFromExistingPages = false; // Track if content came from existing content_pages
 
     try {
       // Try to get content from content management system
@@ -265,15 +279,16 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
           .map(page => `${page.title}: ${page.content}`)
           .join('\n\n')
           .substring(0, 3000); // Limit for better prompt space
+        contentFromExistingPages = true; // Mark that content came from existing pages
         console.log('Using content management system content, length:', finalScrapedContent.length);
       }
     } catch (contentError) {
       console.warn('Failed to load content from content management system:', contentError);
     }
 
-    // If no content management content, use provided scraped content or fetch it
+    // If no content management content, use provided content (scraped or fallback)
     if (!finalScrapedContent) {
-      finalScrapedContent = scrapedContent || '';
+      finalScrapedContent = scrapedContent || fallbackContent || '';
     
     if (!finalScrapedContent) {
       try {
@@ -284,7 +299,7 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
         });
         
         if (scrapeResponse.ok) {
-          const scrapeData = await scrapeResponse.json();
+          const scrapeData = await scrapeResponse.json() as any;
           finalScrapedContent = scrapeData.content || '';
           console.log('Scraped content length:', finalScrapedContent.length);
         } else {
@@ -464,7 +479,7 @@ Visitors typically want to:
       throw new Error(`VAPI assistant creation failed: ${assistantResponse.status} - ${errorText}`);
     }
 
-    const assistantData = await assistantResponse.json();
+    const assistantData = await assistantResponse.json() as any;
     const assistantId = assistantData.id;
     
     console.log('VAPI assistant created:', assistantId);
@@ -509,12 +524,91 @@ Visitors typically want to:
         first_message: firstMessage,
         scraped_content: finalScrapedContent,
         status: 'active', // Created as active immediately
-        content_source: 'scraping'
+        content_source: contentSource
       });
 
     if (insertError) {
       console.error('Database insertion failed:', insertError);
       throw new Error(`Database insertion failed: ${insertError.message}`);
+    }
+
+    // Get the created agent's UUID for content_pages relationship
+    const { data: createdAgent, error: agentFetchError } = await supabase
+      .from('voice_agents')
+      .select('id')
+      .eq('agent_id', agentId)
+      .single();
+
+    if (agentFetchError || !createdAgent) {
+      console.warn('Could not fetch created agent UUID for content creation:', agentFetchError);
+    } else {
+      // Create content entries if we have content (and it's not from existing content_pages)
+      if (finalScrapedContent && finalScrapedContent.length > 0 && !contentFromExistingPages) {
+        try {
+          // Always create content_pages for text content (whether from scraping, file upload, or manual entry)
+            console.log(`Creating content_pages entry for ${contentSource} content...`);
+            
+            // Determine title and slug based on content source
+            const title = contentSource === 'file' && uploadedFileName 
+              ? `Uploaded File: ${uploadedFileName}`
+              : `Website Content for ${domain}`;
+              
+            const slug = contentSource === 'file' 
+              ? `uploaded-${uploadedFileName?.replace(/[^a-z0-9]/gi, '-').toLowerCase() || 'file'}-${domain.replace(/\./g, '-')}`
+              : `homepage-${domain.replace(/\./g, '-')}`;
+            
+            const { data: newContentPage, error: contentPageError } = await supabase
+              .from('content_pages')
+              .insert({
+                voice_agent_id: createdAgent.id,
+                organization_id: organization.id,
+                user_id: user.id,
+                title: title,
+                slug: slug,
+                path: contentSource === 'file' ? `/uploaded/${uploadedFileName || 'content'}` : '/',
+                content: finalScrapedContent,
+                content_type: 'text',
+                source_type: contentSource === 'manual' ? 'manual' : contentSource === 'file' ? 'file' : 'scraped',
+                source_file_name: contentSource === 'file' ? uploadedFileName : undefined,
+                status: 'active',
+                is_primary: true,
+                include_in_training: true,
+                training_weight: 1.0,
+                priority: 100
+              })
+              .select('id')
+              .single();
+
+            if (contentPageError) {
+              console.warn('Failed to create content page:', contentPageError);
+            } else if (newContentPage) {
+              console.log('Content page created successfully:', newContentPage.id);
+              
+              // Create initial content version
+              const { error: versionError } = await supabase
+                .from('content_versions')
+                .insert({
+                  content_page_id: newContentPage.id,
+                  user_id: user.id,
+                  version_number: 1,
+                  title: `Website Content for ${domain}`,
+                  content: finalScrapedContent,
+                  content_type: 'text',
+                  change_summary: `Initial content from onboarding ${contentSource}`,
+                  change_type: 'import'
+                });
+
+              if (versionError) {
+                console.warn('Failed to create content version:', versionError);
+              } else {
+                console.log('Content version created successfully');
+              }
+            }
+        } catch (contentCreationError) {
+          console.warn('Error during content creation:', contentCreationError);
+          // Don't fail the entire agent creation for content issues
+        }
+      }
     }
 
     console.log('Successfully created agent for authenticated user:', {

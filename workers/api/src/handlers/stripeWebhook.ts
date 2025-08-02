@@ -254,14 +254,69 @@ async function handlePaymentCompleted(event: StripeEvent, env: Env, request: Req
   show-transcript="true">
 </vapi-widget>`;
 
-      // Store in Supabase - linked to authenticated user
+      // Get or create user's organization for consistency with new structure
+      let organization;
+      try {
+        // Try to get user's existing organization
+        const { data: existingMembership } = await supabase
+          .from('organization_members')
+          .select('organizations(*)')
+          .eq('user_id', userProfile.id)
+          .eq('role', 'owner')
+          .single();
+
+        if (existingMembership?.organizations) {
+          organization = existingMembership.organizations;
+        } else {
+          // Create a new organization for the user
+          const { data: newOrg, error: orgError } = await supabase
+            .from('organizations')
+            .insert({
+              name: `${customerName || userProfile.email.split('@')[0]}'s Organization`,
+              slug: `personal-${userProfile.email.split('@')[0].toLowerCase()}-${Date.now()}`,
+              billing_email: customerEmail || userProfile.email,
+              subscription_status: 'active',
+              subscription_tier: tier || 'starter',
+              max_members: 5,
+              max_agents: tier === 'business' ? 5 : tier === 'professional' ? 3 : 1
+            })
+            .select()
+            .single();
+
+          if (orgError || !newOrg) {
+            console.error('Failed to create organization:', orgError);
+            throw new Error('Failed to create organization');
+          }
+
+          // Add user as owner of the organization
+          const { error: memberError } = await supabase
+            .from('organization_members')
+            .insert({
+              organization_id: newOrg.id,
+              user_id: userProfile.id,
+              role: 'owner'
+            });
+
+          if (memberError) {
+            console.error('Failed to add user to organization:', memberError);
+          }
+
+          organization = newOrg;
+        }
+      } catch (orgSetupError) {
+        console.error('Organization setup failed:', orgSetupError);
+        throw new Error('Failed to set up organization');
+      }
+
+      // Store in Supabase - linked to authenticated user and organization
       const { error: insertError } = await supabase
         .from('voice_agents')
         .insert({
           agent_id: agentId,
           vapi_assistant_id: assistantId,
           domain: domain,
-          user_id: userProfile.id, // Authenticated user ID
+          organization_id: organization.id, // Use organization structure
+          user_id: userProfile.id, // Keep user tracking
           voice_preference: voicePreset || 'sarah',
           plan: tier || 'starter',
           customer_name: customerName,
@@ -272,14 +327,81 @@ async function handlePaymentCompleted(event: StripeEvent, env: Env, request: Req
           stripe_session_id: session.id,
           stripe_customer_id: stripeCustomerId,
           status: 'active',
-          content_source: 'scraping',
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
+          content_source: 'scraping'
         });
 
       if (insertError) {
         console.error('Database insertion failed:', insertError);
         throw new Error(`Database insertion failed: ${insertError.message}`);
+      }
+
+      // Create content_pages entry from scraped content (consistent with createVoiceAgent)
+      if (scrapedContent && scrapedContent.length > 0) {
+        try {
+          // Get the created agent's UUID for content_pages relationship
+          const { data: createdAgent, error: agentFetchError } = await supabase
+            .from('voice_agents')
+            .select('id')
+            .eq('agent_id', agentId)
+            .single();
+
+          if (agentFetchError || !createdAgent) {
+            console.warn('Could not fetch created agent UUID for content creation:', agentFetchError);
+          } else {
+            console.log('Creating content_pages entry for webhook scraped content...');
+            
+            // Create the content page
+            const { data: newContentPage, error: contentPageError } = await supabase
+              .from('content_pages')
+              .insert({
+                voice_agent_id: createdAgent.id,
+                organization_id: organization.id,
+                user_id: userProfile.id,
+                title: `Website Content for ${domain}`,
+                slug: `homepage-${domain.replace(/\./g, '-')}`,
+                path: '/',
+                content: scrapedContent,
+                content_type: 'text',
+                source_type: 'scraped',
+                status: 'active',
+                is_primary: true,
+                include_in_training: true,
+                training_weight: 1.0,
+                priority: 100
+              })
+              .select('id')
+              .single();
+
+            if (contentPageError) {
+              console.warn('Failed to create content page in webhook:', contentPageError);
+            } else if (newContentPage) {
+              console.log('Content page created successfully in webhook:', newContentPage.id);
+              
+              // Create initial content version
+              const { error: versionError } = await supabase
+                .from('content_versions')
+                .insert({
+                  content_page_id: newContentPage.id,
+                  user_id: userProfile.id,
+                  version_number: 1,
+                  title: `Website Content for ${domain}`,
+                  content: scrapedContent,
+                  content_type: 'text',
+                  change_summary: 'Initial content from webhook scraping',
+                  change_type: 'import'
+                });
+
+              if (versionError) {
+                console.warn('Failed to create content version in webhook:', versionError);
+              } else {
+                console.log('Content version created successfully in webhook');
+              }
+            }
+          }
+        } catch (contentCreationError) {
+          console.warn('Error during content_pages creation in webhook:', contentCreationError);
+          // Don't fail the entire agent creation for content issues
+        }
       }
 
       console.log('Successfully created agent in webhook:', {

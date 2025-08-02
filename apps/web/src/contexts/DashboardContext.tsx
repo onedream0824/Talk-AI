@@ -71,7 +71,6 @@ interface DashboardContextType {
   setIsDeleting: React.Dispatch<React.SetStateAction<boolean>>;
   
   // Shared functions
-  loadAgentSettings: () => Promise<void>;
   loadUserAvatar: () => Promise<void>;
   loadProfileData: () => Promise<void>;
   fetchActiveSessions: () => Promise<void>;
@@ -770,7 +769,6 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
     setLoadingError,
     isSaving,
     saveMessage,
-    loadAgentSettings,
     
     // Profile data
     avatarUrl,
