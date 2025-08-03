@@ -10,7 +10,7 @@ const API_BASE_URL = '/api';
 export default function PayStep() {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { nextStep, updateUserData, userData, isUserAuthenticated } = useOnboardingStore();
+  const { updateUserData, userData, isUserAuthenticated } = useOnboardingStore();
   const [isProcessing, setIsProcessing] = useState(false);
   const [formData, setFormData] = useState({
     name: userData.customerName || user?.user_metadata?.full_name || '',
@@ -86,61 +86,13 @@ export default function PayStep() {
   }
   
   // For display purposes, use daily price
-  const displayPrice = planDetails?.daily === -1 ? 'Contact Us' : `$${planDetails?.daily}/day`;
-  const monthlyPrice = planDetails?.monthly === -1 ? 'Custom' : `~$${planDetails?.monthly}/month`;
-  const conversationLimit = planDetails?.conversations === -1 ? 'Unlimited' : `${planDetails?.conversations?.toLocaleString()} conversations/month`;
+  const displayPrice = planDetails?.daily === -1 ? 'Contact Us' : `$${planDetails?.daily}`;
 
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const createVoiceAgent = async () => {
-    try {
-      // Get auth token for API call
-      const { supabase } = await import('../../lib/supabase');
-      const { data: { session } } = await supabase.auth.getSession();
-      
-      if (!session?.access_token) {
-        throw new Error('No valid session token for agent creation');
-      }
 
-      const response = await fetch('/api/create-voice-agent', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${session.access_token}`
-        },
-        body: JSON.stringify({
-          domain: userData.domain,
-          voicePreference: userData.voicePreference || 'sarah',
-          scrapedContent: '',
-          plan: userData.selectedPlan,
-          userEmail: formData.email,
-          userName: formData.name
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to create voice agent');
-      }
-
-      const result = await response.json();
-      
-      // Store the agent details in userData
-      updateUserData({
-        agentId: result.agentId,
-        assistantId: result.assistantId,
-        widgetCode: result.widgetCode,
-        firstMessage: result.firstMessage,
-        tempUserId: result.tempUserId
-      });
-
-      return result;
-    } catch (error) {
-      console.error('Error creating voice agent:', error);
-      throw error;
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -275,31 +227,11 @@ export default function PayStep() {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
       
       // More detailed error message for users
-      alert(`Payment setup failed!\n\nError: ${errorMessage}\n\nPlease:\n1. Check that the API worker is running on localhost:8787\n2. Check the browser console for detailed logs\n3. Verify your internet connection\n\nIf the problem persists, try the "Dev Bypass" button below for testing.`);
+      alert(`Payment setup failed!\n\nError: ${errorMessage}\n\nPlease:\n1. Check that the API worker is running on localhost:8787\n2. Check the browser console for detailed logs\n3. Verify your internet connection\n\nPlease try again or contact support if the issue persists.`);
     }
   };
 
-  const handleDevBypass = async () => {
-    setIsProcessing(true);
-    
-    try {
-      // Create the voice agent even in dev mode
-      await createVoiceAgent();
-      
-      // Update payment status
-      updateUserData({ 
-        paymentStatus: 'completed'
-      });
-      
-      setIsProcessing(false);
-      nextStep();
-      navigate('/snippet');
-    } catch (error) {
-      console.error('Dev bypass failed:', error);
-      setIsProcessing(false);
-      alert('Dev bypass failed. Check the console for errors.');
-    }
-  };
+
 
   const handleBackToPricing = () => {
     navigate('/pricing');
@@ -336,214 +268,111 @@ export default function PayStep() {
             </button>
           </div>
 
-          <div className="grid lg:grid-cols-5 gap-8">
-            {/* Payment Form */}
-            <div className="lg:col-span-3">
-              <div className="bg-gradient-to-br from-white/90 to-purple-50/90 dark:from-gray-900/90 dark:to-purple-900/30 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 p-6">
-                <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center gap-3">
-                  <CreditCard className="w-6 h-6 text-purple-600" />
-                  Checkout Details
-                </h2>
+          <div className="max-w-2xl mx-auto space-y-6">
+            {/* Order Summary */}
+            <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 p-4">
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-2 h-2 bg-purple-600 rounded-full"></div>
+                  <div>
+                    <div className="text-sm font-semibold text-gray-900 dark:text-white">{planName} Plan</div>
+                    <div className="text-xs text-gray-600 dark:text-gray-400 font-medium">{userData.domain}</div>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <div className="text-xl font-bold text-gray-900 dark:text-white">{displayPrice}</div>
+                  <div className="text-xs text-purple-600 dark:text-purple-400 font-medium">per day</div>
+                </div>
+              </div>
+              <div className="flex items-center justify-center gap-2 pt-2 border-t border-gray-100 dark:border-gray-700">
+                <div className="w-3 h-3 text-green-600 dark:text-green-400">
+                  <svg fill="currentColor" viewBox="0 0 20 20">
+                    <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                  </svg>
+                </div>
+                <div className="text-xs text-gray-600 dark:text-gray-400 font-medium">
+                  30-day money-back guarantee • Cancel anytime
+                </div>
+              </div>
+            </div>
 
-                {/* Authentication Status Display */}
-                <div className="bg-green-50 dark:bg-green-900/30 border border-green-200 dark:border-green-800 rounded-xl p-4 mb-6">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle className="w-5 h-5 text-green-600 dark:text-green-400" />
-                    <div>
-                      <h4 className="font-semibold text-green-900 dark:text-green-100">Signed in as {user.email}</h4>
-                      <p className="text-sm text-green-700 dark:text-green-300">Your agent will be linked to this account</p>
-                    </div>
+            {/* Payment Form */}
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-6">
+              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-6 flex items-center justify-center gap-3">
+                <CreditCard className="w-6 h-6 text-purple-600" />
+                Complete Your Order
+              </h2>
+
+              <form onSubmit={handleSubmit} className="space-y-6">
+                <div className="space-y-4">
+                  <div>
+                    <label htmlFor="name" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Full Name
+                    </label>
+                    <input
+                      id="name"
+                      type="text"
+                      value={formData.name}
+                      onChange={(e) => handleInputChange('name', e.target.value)}
+                      className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-all duration-200"
+                      placeholder="Enter your full name"
+                      required
+                    />
+                  </div>
+
+                  <div>
+                    <label htmlFor="email" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Email Address
+                    </label>
+                    <input
+                      id="email"
+                      type="email"
+                      value={formData.email}
+                      onChange={(e) => handleInputChange('email', e.target.value)}
+                      className="w-full px-4 py-3 border-2 border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-all duration-200"
+                      placeholder="Enter your email address"
+                      required
+                    />
                   </div>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-6">
-                  {/* Stripe Notice */}
-                  <div className="bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800 rounded-xl p-4">
-                    <div className="flex items-center gap-3">
-                      <Shield className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                      <div>
-                        <h4 className="font-semibold text-blue-900 dark:text-blue-100">Secure Payment by Stripe</h4>
-                        <p className="text-sm text-blue-700 dark:text-blue-300">You'll be redirected to Stripe's secure checkout to complete your payment</p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Customer Information */}
-                  <div className="space-y-4">
-                    <h3 className="text-lg font-semibold text-gray-900 dark:text-white">Billing Information</h3>
-                    
-                    <div className="grid md:grid-cols-2 gap-4">
-                      <div>
-                        <label htmlFor="name" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                          Full Name
-                        </label>
-                        <input
-                          id="name"
-                          type="text"
-                          value={formData.name}
-                          onChange={(e) => handleInputChange('name', e.target.value)}
-                          className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-all duration-200"
-                          placeholder="John Doe"
-                          required
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="email" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                          Email Address
-                        </label>
-                        <input
-                          id="email"
-                          type="email"
-                          value={formData.email}
-                          onChange={(e) => handleInputChange('email', e.target.value)}
-                          className="w-full px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent bg-white dark:bg-gray-700 text-gray-900 dark:text-white transition-all duration-200"
-                          placeholder="john@example.com"
-                          required
-                        />
-                        <p className="text-xs text-gray-500 mt-1">
-                          This should match your account email: {user.email}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Submit Button */}
+                {/* Submit Button */}
+                <div className="pt-2">
                   <button
                     type="submit"
                     disabled={!isFormValid || isProcessing}
-                    className={`w-full py-4 px-6 rounded-xl font-semibold text-lg transition-all duration-300 flex items-center justify-center gap-3 ${
+                    className={`w-full py-4 px-6 rounded-xl font-bold text-lg transition-all duration-300 flex items-center justify-center gap-3 ${
                       isFormValid && !isProcessing
-                        ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white shadow-lg hover:shadow-xl transform hover:scale-105'
+                        ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white shadow-lg hover:shadow-xl transform hover:scale-[1.02]'
                         : 'bg-gray-300 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed'
                     }`}
                   >
                     {isProcessing ? (
                       <>
                         <Loader2 className="w-5 h-5 animate-spin" />
-                        Redirecting to Stripe...
+                        Processing...
                       </>
                     ) : (
                       <>
-                        <CreditCard className="w-5 h-5" />
-                        Continue to Stripe Checkout - {displayPrice}
+                        <Lock className="w-5 h-5" />
+                        Complete Payment • {displayPrice}
                       </>
                     )}
                   </button>
-                </form>
-
-                {/* Security Notice */}
-                <div className="mt-6 flex items-center justify-center gap-2 text-gray-500 dark:text-gray-400 text-sm">
-                  <Shield className="w-4 h-4" />
-                  Your payment information is secure and encrypted
-                </div>
-              </div>
-            </div>
-
-            {/* Order Summary */}
-            <div className="lg:col-span-2">
-              <div className="bg-gradient-to-br from-white/90 to-purple-50/90 dark:from-gray-900/90 dark:to-purple-900/30 backdrop-blur-sm rounded-2xl shadow-xl border border-gray-200 dark:border-gray-700 p-6 sticky top-8">
-                <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-6">
-                  Order Summary
-                </h3>
-                
-                <div className="space-y-3 mb-5">
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600 dark:text-gray-300">{planName} Plan</span>
-                    <span className="font-semibold text-gray-900 dark:text-white">{displayPrice}</span>
-                  </div>
                   
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500 dark:text-gray-400">Monthly equivalent</span>
-                    <span className="text-gray-500 dark:text-gray-400">{monthlyPrice}</span>
-                  </div>
-                  
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500 dark:text-gray-400">Conversation limit</span>
-                    <span className="text-gray-500 dark:text-gray-400">{conversationLimit}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500 dark:text-gray-400">Domain</span>
-                    <span className="text-gray-500 dark:text-gray-400">{userData.domain}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center text-sm">
-                    <span className="text-gray-500 dark:text-gray-400">Voice</span>
-                    <span className="text-gray-500 dark:text-gray-400 capitalize">{userData.voicePreference}</span>
-                  </div>
-                  
-                  <div className="flex justify-between items-center">
-                    <span className="text-gray-600 dark:text-gray-300">Setup Fee</span>
-                    <span className="font-semibold text-green-600 dark:text-green-400">$0</span>
-                  </div>
-                  
-                  <hr className="border-gray-200 dark:border-gray-700" />
-                  
-                  <div className="flex justify-between items-center text-lg">
-                    <span className="font-bold text-gray-900 dark:text-white">Total</span>
-                    <span className="font-bold text-purple-600 dark:text-purple-400">{displayPrice}</span>
+                  <div className="mt-3 flex items-center justify-center gap-2 text-gray-500 dark:text-gray-400 text-sm">
+                    <Shield className="w-4 h-4" />
+                    Secured by Stripe
                   </div>
                 </div>
-
-                {/* Features Reminder */}
-                <div className="space-y-2 mb-5">
-                  <h4 className="font-semibold text-gray-900 dark:text-white text-sm">What's included:</h4>
-                  <div className="space-y-2">
-                    {[
-                      'AI voice assistant for your website',
-                      'Custom voice and personality',
-                      'Real-time visitor engagement',
-                      'Analytics and insights',
-                      'Easy website integration'
-                    ].map((feature, index) => (
-                      <div key={index} className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
-                        <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" />
-                        {feature}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Trust Indicators */}
-                <div className="space-y-2 text-xs text-gray-500 dark:text-gray-400">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                    30-day money-back guarantee
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                    Cancel anytime
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-purple-500 rounded-full"></div>
-                    No hidden fees
-                  </div>
-                </div>
-              </div>
+              </form>
             </div>
           </div>
 
-          {/* Developer Bypass Button */}
-          <div className="mt-8 text-center">
-            <button
-              type="button"
-              onClick={handleDevBypass}
-              disabled={isProcessing}
-              className="bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-bold py-3 px-8 rounded-xl transition-all duration-300 transform hover:scale-105 shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isProcessing ? (
-                <span className="flex items-center gap-2">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Creating Agent...
-                </span>
-              ) : (
-                '🚀 SKIP PAYMENT (DEV MODE)'
-              )}
-            </button>
-          </div>
+
         </div>
       </div>
     </div>
   );
 } 
+
