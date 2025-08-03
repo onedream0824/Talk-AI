@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
 import {
-  Play,
   Bot,
   Code,
   Palette,
@@ -12,9 +11,10 @@ import { useWidgetCustomization } from '../../hooks/useDashboardHooks';
 import { useDashboard } from '../../contexts/DashboardContext';
 import VapiWidgetPreview from '../VapiWidgetPreview';
 
+
 export default function WidgetSection() {
   const { updateWidgetSetting } = useWidgetCustomization();
-  const { agents, selectedAgent, agentLimitInfo } = useDashboard();
+  const { agents, selectedAgent } = useDashboard();
 
   // Widget settings state (local to this component for customization)
   const [widgetSettings, setWidgetSettings] = useState({
@@ -62,27 +62,31 @@ export default function WidgetSection() {
   // Generate widget code
   const generateWidgetCode = () => {
     const publicKey = import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f';
+    const domain = selectedAgent?.domain || 'your website';
     
-    return `<vapi-widget 
+    return `<!-- TalkAI Voice Widget - Add this to your website -->
+<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>
+<vapi-widget 
+  public-key="${publicKey}" 
+  assistant-id="${selectedAgent?.assistantId || ''}" 
   mode="${widgetSettings.mode}" 
   theme="${widgetSettings.theme}" 
+  size="${widgetSettings.size}" 
+  radius="${widgetSettings.radius}" 
   base-color="${widgetSettings.baseColor}" 
   accent-color="${widgetSettings.accentColor}" 
   button-base-color="${widgetSettings.buttonBaseColor}" 
   button-accent-color="${widgetSettings.buttonAccentColor}" 
-  radius="${widgetSettings.radius}" 
-  size="${widgetSettings.size}" 
   position="${widgetSettings.position}" 
-  main-label="${widgetSettings.mainLabel}" 
+  main-label="Talk with ${domain}" 
   start-button-text="${widgetSettings.startButtonText}" 
   end-button-text="${widgetSettings.endButtonText}" 
   require-consent="true" 
-  local-storage-key="talkai_widget_consent" 
-  show-transcript="true" 
-  public-key="${publicKey}" 
-  assistant-id="${selectedAgent?.assistantId || ''}">
+  local-storage-key="${domain}_widget_consent" 
+  show-transcript="true">
 </vapi-widget>
-<script src="https://unpkg.com/@vapi-ai/client-sdk-react/dist/embed/widget.umd.js" async type="text/javascript"></script>`;
+
+<!-- That's it! Your voice assistant will appear in the bottom-right corner. -->`;
   };
 
   const copyCode = async () => {
@@ -165,30 +169,19 @@ export default function WidgetSection() {
         </div>
       </div>
 
-      {/* Live Widget Preview */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-4">
-          <Play className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Live Widget Preview</h3>
-        </div>
-        
-        {selectedAgent?.assistantId ? (
-          <VapiWidgetPreview 
-            settings={{
-              ...widgetSettings,
-              publicKey: import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f',
-              assistantId: selectedAgent.assistantId,
-              requireConsent: true,
-              localStorageKey: 'talkai_widget_consent',
-              showTranscript: true
-            }}
-          />
-        ) : (
-          <div className="relative w-full h-64 bg-gray-100 dark:bg-gray-900 rounded-lg flex items-center justify-center text-gray-500 dark:text-gray-400">
-            No Assistant ID available for preview
-          </div>
-        )}
-      </div>
+      {/* Widget Preview */}
+      {selectedAgent?.assistantId && (
+        <VapiWidgetPreview 
+          settings={{
+            ...widgetSettings,
+            publicKey: import.meta.env.VITE_VAPI_PUBLIC_KEY || '17d89902-07c5-4a12-bb43-3ab0e95c525f',
+            assistantId: selectedAgent.assistantId,
+            requireConsent: true,
+            localStorageKey: 'talkai_widget_consent',
+            showTranscript: true
+          }}
+        />
+      )}
 
       {/* Widget Embed Code */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
@@ -197,8 +190,8 @@ export default function WidgetSection() {
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Widget Embed Code</h3>
         </div>
         
-        <div className="bg-gray-900 rounded-lg p-4 h-32 overflow-y-auto mb-4">
-          <code className="text-green-400 text-xs font-mono whitespace-pre-wrap break-all">
+        <div className="bg-gray-900 rounded-lg p-4 h-48 overflow-y-auto mb-4">
+          <code className="text-white text-xs font-mono whitespace-pre-wrap break-all">
             {generateWidgetCode()}
           </code>
         </div>
