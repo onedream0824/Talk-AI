@@ -83,9 +83,9 @@ export default function LandingStep() {
 
         {/* Subtitle */}
         <p className="text-xl text-muted-foreground mb-12 max-w-2xl mx-auto leading-relaxed animate-fade-in">
-          Transform your website content into engaging AI voice conversations. 
-          Let's get started with your domain analysis and create your personalized voice assistant.
-        </p>
+          Transform your website content into engaging AI voice conversations.<br /> 
+          Get started with your domain analysis and <span className="text-gradient">create your personalized voice assistant in <span className="underline">minutes.</span></span>
+        </p>  
 
         {/* Auth Error Display */}
         {authError && (
@@ -119,7 +119,7 @@ export default function LandingStep() {
             </>
           ) : (
             <>
-              Continue with Google
+              Sign up with Google
               <svg 
                 className="w-5 h-5" 
                 fill="none" 
