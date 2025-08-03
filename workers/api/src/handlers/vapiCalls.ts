@@ -1,4 +1,5 @@
 import { Env } from '../types';
+import { generateRecordingUrl } from './recordingStream';
 
 interface VapiCall {
   id: string;
@@ -131,6 +132,7 @@ export async function handleVapiCalls(request: Request, env: Env): Promise<Respo
     const calls: VapiCall[] = Array.isArray(vapiData) ? vapiData : (vapiData as VapiListCallsResponse).calls || [];
 
     // Process and enhance call data
+    const baseUrl = new URL(request.url).origin;
     const processedCalls = calls.map(call => {
       // Calculate duration if not provided
       let duration = 0;
@@ -163,11 +165,18 @@ export async function handleVapiCalls(request: Request, env: Env): Promise<Respo
         }
       }
 
+      // Replace VAPI recording URL with our branded URL
+      let recordingUrl = call.recordingUrl;
+      if (recordingUrl) {
+        recordingUrl = generateRecordingUrl(call.id, baseUrl);
+      }
+
       return {
         ...call,
         duration,
         transcript,
         sentiment,
+        recordingUrl, // Use our branded URL
         // Ensure we have a cost value
         cost: call.cost || 0
       };

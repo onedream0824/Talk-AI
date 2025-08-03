@@ -312,26 +312,65 @@ export function useConversations() {
   const [cursor, setCursor] = useState<string | null>(null);
 
   const fetchConversations = async (loadMore = false) => {
-    if (!selectedAgent?.assistantId || !session?.access_token) return;
+    if (!selectedAgent?.id || !session?.access_token) {
+      console.warn('⚠️ Conversations: Missing requirements:', {
+        hasAgentId: !!selectedAgent?.id,
+        hasAccessToken: !!session?.access_token
+      });
+      return;
+    }
 
     setIsLoading(true);
     try {
       const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
       const apiUrl = isDevelopment 
-        ? '/api/vapi/calls'
-        : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/vapi/calls`;
+        ? '/api/conversations'
+        : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/conversations`;
 
-      const response = await fetch(`${apiUrl}?assistantId=${selectedAgent.assistantId}${cursor ? `&cursor=${cursor}` : ''}`, {
+      // Use our enhanced conversations API with agent filtering
+      const conversationsUrl = `${apiUrl}?voiceAgentId=${selectedAgent.id}${cursor ? `&cursor=${cursor}` : ''}`;
+      
+      const response = await fetch(conversationsUrl, {
         headers: {
           'Authorization': `Bearer ${session.access_token}`
         }
       });
 
       if (!response.ok) {
-        throw new Error('Failed to fetch conversations');
+        // Fallback to VAPI calls if new endpoint fails
+        console.warn(`⚠️ Conversations API failed (${response.status}), using VAPI fallback`);
+        const fallbackUrl = isDevelopment 
+          ? '/api/vapi/calls'
+          : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/vapi/calls`;
+          
+        const fallbackResponse = await fetch(`${fallbackUrl}?assistantId=${selectedAgent.assistantId}${cursor ? `&cursor=${cursor}` : ''}`, {
+          headers: {
+            'Authorization': `Bearer ${session.access_token}`
+          }
+        });
+        
+        if (!fallbackResponse.ok) {
+          throw new Error('Failed to fetch conversations');
+        }
+        
+        const fallbackData = await fallbackResponse.json();
+        
+        console.log(`✅ VAPI fallback: ${fallbackData.calls?.length || 0} conversations loaded`);
+        
+        if (loadMore) {
+          setConversations(prev => [...prev, ...fallbackData.calls]);
+        } else {
+          setConversations(fallbackData.calls);
+        }
+        
+        setCursor(fallbackData.nextCursor);
+        setHasMore(fallbackData.hasNextPage);
+        return;
       }
 
       const data = await response.json();
+      
+      console.log(`✅ Conversations API: ${data.calls?.length || 0} conversations loaded`);
       
       if (loadMore) {
         setConversations(prev => [...prev, ...data.calls]);
@@ -343,7 +382,8 @@ export function useConversations() {
       setHasMore(!!data.nextCursor);
       
     } catch (error) {
-      console.error('Error fetching conversations:', error);
+      console.error('❌ Failed to fetch conversations:', error);
+      setConversations([]);
     } finally {
       setIsLoading(false);
     }
@@ -357,13 +397,13 @@ export function useConversations() {
 
   // Load conversations when component mounts or selectedAgent changes
   useEffect(() => {
-    if (selectedAgent?.assistantId) {
+    if (selectedAgent?.id && session?.access_token) {
       setConversations([]); // Clear previous conversations when switching agents
       setCursor(null); // Reset cursor
       setHasMore(true); // Reset hasMore
       fetchConversations();
     }
-  }, [selectedAgent?.assistantId, session?.access_token]);
+  }, [selectedAgent?.id, session?.access_token]);
 
   return {
     conversations,

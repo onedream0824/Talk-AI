@@ -18,6 +18,9 @@ import { handleDemoWebSocket } from './handlers/demoWebSocket';
 import { handleSnippet } from './handlers/snippet';
 import { handleVapiCalls } from './handlers/vapiCalls';
 import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
+import { handleRecordingStream } from './handlers/recordingStream';
+import { handleConversations } from './handlers/conversations';
+
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
 import { handleStripeCustomerPortal } from './handlers/stripeCustomerPortal';
 import { sendInvitationEmail } from './handlers/sendInvitationEmail';
@@ -306,6 +309,18 @@ export default {
 			return response;
 		}
 		
+		// Enhanced conversations endpoint - serves from local database with agent filtering
+		if (url.pathname === '/api/conversations' && request.method === 'GET') {
+			const response = await handleConversations(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
 		// NEW: Call polling endpoint for updating usage from VAPI
 		if (url.pathname === '/api/calls/poll' && request.method === 'POST') {
 			const response = await handleCallPolling(request, env);
@@ -314,6 +329,20 @@ export default {
 			Object.entries(corsHeaders).forEach(([key, value]) => {
 				response.headers.set(key, value);
 			});
+			
+			return response;
+		}
+		
+		// Recording streaming endpoint - serves recordings from our storage
+		if (url.pathname.startsWith('/api/recordings/') && request.method === 'GET') {
+			const response = await handleRecordingStream(request, env);
+			
+			// Only add CORS headers to non-redirect responses (redirects have immutable headers)
+			if (response.status < 300 || response.status >= 400) {
+				Object.entries(corsHeaders).forEach(([key, value]) => {
+					response.headers.set(key, value);
+				});
+			}
 			
 			return response;
 		}

@@ -16,11 +16,62 @@ import {
 } from 'lucide-react';
 import { useConversations } from '../../hooks/useDashboardHooks';
 import { useDashboard } from '../../contexts/DashboardContext';
+import { useAuth } from '../AuthProvider';
 
 export default function ConversationsSection() {
   const { selectedAgent } = useDashboard();
   const { conversations, isLoading, hasMore, fetchConversations, loadMore } = useConversations();
   const [selectedConversation, setSelectedConversation] = useState<any | null>(null);
+  const { session } = useAuth();
+
+  // Handle authenticated recording playback
+  const playRecording = async (recordingUrl: string, callId: string) => {
+    try {
+      const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const apiUrl = isDevelopment 
+        ? '/api/recordings'
+        : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/recordings`;
+
+      if (!session?.access_token) {
+        console.error('No access token available for recording playback');
+        // Fallback to original URL if no auth token
+        window.open(recordingUrl, '_blank');
+        return;
+      }
+
+      const response = await fetch(`${apiUrl}/${callId}`, {
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`
+        }
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to fetch recording: ${response.status}`);
+      }
+
+      // Create a blob URL from the response and open it
+      const blob = await response.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      
+      // Open in new tab
+      const newWindow = window.open(blobUrl, '_blank');
+      if (!newWindow) {
+        // If popup blocked, download instead
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = `recording-${callId}.wav`;
+        link.click();
+      }
+      
+      // Clean up blob URL after a delay
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+      
+    } catch (error) {
+      console.error('Failed to play recording:', error);
+      // Fallback to original URL (for VAPI recordings)
+      window.open(recordingUrl, '_blank');
+    }
+  };
 
   // Get sentiment badge
   const getSentimentBadge = (sentiment?: string) => {
@@ -217,16 +268,16 @@ export default function ConversationsSection() {
                         <span className="font-medium">Recording:</span>
                         <div className="mt-1">
                           {call.recordingUrl ? (
-                            <a 
-                              href={call.recordingUrl} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              className="text-purple-600 hover:text-purple-700 flex items-center"
-                              onClick={(e) => e.stopPropagation()}
+                            <button 
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                playRecording(call.recordingUrl, call.id);
+                              }}
+                              className="text-purple-600 hover:text-purple-700 flex items-center transition-colors"
                             >
                               <Play className="w-3 h-3 mr-1" />
                               Play
-                            </a>
+                            </button>
                           ) : (
                             <span className="text-gray-400">None</span>
                           )}
@@ -323,15 +374,13 @@ export default function ConversationsSection() {
                   <span className="font-medium text-gray-700 dark:text-gray-300">Recording</span>
                   <div className="mt-1">
                     {selectedConversation.recordingUrl ? (
-                      <a 
-                        href={selectedConversation.recordingUrl} 
-                        target="_blank" 
-                        rel="noopener noreferrer"
-                        className="text-purple-600 hover:text-purple-700 flex items-center"
+                      <button 
+                        onClick={() => playRecording(selectedConversation.recordingUrl, selectedConversation.id)}
+                        className="text-purple-600 hover:text-purple-700 flex items-center transition-colors"
                       >
                         <Play className="w-3 h-3 mr-1" />
                         Play Recording
-                      </a>
+                      </button>
                     ) : (
                       <span className="text-gray-400">No recording</span>
                     )}

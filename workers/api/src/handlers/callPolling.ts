@@ -45,12 +45,16 @@ export async function pollAndUpdateCalls(env: Env): Promise<Response> {
   try {
     console.log('Starting call polling process...');
     
+    if (!env.SUPABASE_SERVICE_KEY || !env.SUPABASE_URL) {
+      return Response.json({ error: 'Missing Supabase configuration' }, { status: 500 });
+    }
+    
     const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
     
     // Get all active agents to poll their calls
     const { data: agents, error: agentsError } = await supabase
       .from('voice_agents')
-      .select('agent_id, vapi_assistant_id, user_id, domain')
+      .select('id, agent_id, vapi_assistant_id, user_id, organization_id, domain')
       .eq('status', 'active');
     
     if (agentsError) {
@@ -92,6 +96,8 @@ export async function pollAndUpdateCalls(env: Env): Promise<Response> {
           agent.vapi_assistant_id,
           agent.agent_id,
           agent.user_id,
+          agent.id, // voice_agent_id (UUID)
+          agent.organization_id || '',
           lastProcessedTime,
           supabase
         );
@@ -146,6 +152,8 @@ async function fetchAndProcessCalls(
   assistantId: string,
   agentId: string,
   userId: string,
+  voiceAgentId: string,
+  organizationId: string,
   lastProcessedTime: string,
   supabase: any
 ): Promise<{ newCalls: number; updatedCalls: number }> {
@@ -179,8 +187,14 @@ async function fetchAndProcessCalls(
       throw new Error(`VAPI API error: ${vapiResponse.status} ${vapiResponse.statusText}`);
     }
     
-    const vapiData: VapiListCallsResponse = await vapiResponse.json();
-    const calls = vapiData.calls || [];
+    const vapiData: unknown = await vapiResponse.json();
+    
+    // Handle both response formats:
+    // 1. Direct array: [{call1}, {call2}] 
+    // 2. Wrapped object: {calls: [...], totalCount: ...}
+    const calls: VapiCall[] = Array.isArray(vapiData) 
+      ? vapiData as VapiCall[]
+      : (vapiData as VapiListCallsResponse).calls || [];
     
     console.log(`Fetched ${calls.length} calls from VAPI for assistant ${assistantId}`);
     
@@ -200,7 +214,7 @@ async function fetchAndProcessCalls(
           .eq('call_id', call.id)
           .single();
         
-        const callData = processCallData(call, agentId, userId, assistantId);
+        const callData = processCallData(call, agentId, userId, assistantId, voiceAgentId, organizationId);
         
         if (existingCall) {
           // Update existing call if status changed or more recent
@@ -236,14 +250,29 @@ async function fetchAndProcessCalls(
           }
         }
         
+        // Download and store recording if available and not already downloaded
+        if (call.recordingUrl && !callData.local_recording_path) {
+          try {
+            await downloadAndStoreRecording(call.id, call.recordingUrl, agentId, organizationId, supabase);
+          } catch (error) {
+            console.error(`Error downloading recording for call ${call.id}:`, error);
+          }
+        }
+        
       } catch (error) {
         console.error(`Error processing call ${call.id}:`, error);
       }
     }
     
-    // Check if we need to fetch more pages
-    cursor = vapiData.nextCursor;
-    hasMore = vapiData.hasNextPage && !!cursor;
+    // Check if we need to fetch more pages (only for wrapped object format)
+    if (!Array.isArray(vapiData)) {
+      const response = vapiData as VapiListCallsResponse;
+      cursor = response.nextCursor;
+      hasMore = response.hasNextPage && !!cursor;
+    } else {
+      // Direct array responses don't have pagination
+      hasMore = false;
+    }
     
     // Safety check to avoid infinite loops
     if (calls.length === 0) {
@@ -257,7 +286,7 @@ async function fetchAndProcessCalls(
 /**
  * Processes raw VAPI call data into our call_records format
  */
-function processCallData(call: VapiCall, agentId: string, userId: string, assistantId: string) {
+function processCallData(call: VapiCall, agentId: string, userId: string, assistantId: string, voiceAgentId: string, organizationId: string) {
   // Calculate duration
   let duration = 0;
   if (call.startedAt && call.endedAt) {
@@ -296,6 +325,8 @@ function processCallData(call: VapiCall, agentId: string, userId: string, assist
     agent_id: agentId,
     user_id: userId,
     vapi_assistant_id: assistantId,
+    voice_agent_id: voiceAgentId,
+    organization_id: organizationId,
     status: call.status,
     call_type: call.type,
     started_at: call.startedAt,
@@ -308,8 +339,76 @@ function processCallData(call: VapiCall, agentId: string, userId: string, assist
     sentiment,
     messages_count: call.messages?.length || 0,
     recording_url: call.recordingUrl,
+    local_recording_path: null, // Will be populated when recording is downloaded
+    recording_downloaded_at: null, // Will be set when recording is downloaded
     processed_at: new Date().toISOString()
   };
+}
+
+/**
+ * Downloads recording from VAPI and stores it in Supabase Storage
+ */
+async function downloadAndStoreRecording(
+  callId: string,
+  recordingUrl: string,
+  agentId: string,
+  organizationId: string,
+  supabase: any
+): Promise<void> {
+  try {
+    console.log(`Downloading recording for call ${callId} from ${recordingUrl}`);
+    
+    // Download the recording from VAPI
+    const recordingResponse = await fetch(recordingUrl);
+    if (!recordingResponse.ok) {
+      throw new Error(`Failed to download recording: ${recordingResponse.status} ${recordingResponse.statusText}`);
+    }
+    
+    const recordingBuffer = await recordingResponse.arrayBuffer();
+    const recordingBlob = new Uint8Array(recordingBuffer);
+    
+    // Determine file extension from URL or default to .wav
+    const url = new URL(recordingUrl);
+    const urlPath = url.pathname;
+    const extension = urlPath.includes('.') ? urlPath.split('.').pop() : 'wav';
+    
+    // Create storage path: recordings/{organizationId}/{agentId}/{callId}.{extension}
+    const storagePath = `recordings/${organizationId}/${agentId}/${callId}.${extension}`;
+    
+    // Upload to Supabase Storage
+    const { data: uploadData, error: uploadError } = await supabase.storage
+      .from('call-recordings') // Storage bucket name
+      .upload(storagePath, recordingBlob, {
+        contentType: `audio/${extension}`,
+        cacheControl: '3600', // Cache for 1 hour
+        upsert: true // Overwrite if exists
+      });
+    
+    if (uploadError) {
+      throw new Error(`Failed to upload recording to storage: ${uploadError.message}`);
+    }
+    
+    console.log(`Recording uploaded successfully to: ${storagePath}`);
+    
+    // Update call record with local recording path
+    const { error: updateError } = await supabase
+      .from('call_records')
+      .update({
+        local_recording_path: storagePath,
+        recording_downloaded_at: new Date().toISOString()
+      })
+      .eq('call_id', callId);
+    
+    if (updateError) {
+      console.error(`Failed to update call record with recording path:`, updateError);
+    } else {
+      console.log(`Updated call ${callId} with local recording path: ${storagePath}`);
+    }
+    
+  } catch (error) {
+    console.error(`Error in downloadAndStoreRecording for call ${callId}:`, error);
+    throw error;
+  }
 }
 
 /**
@@ -336,6 +435,10 @@ export async function getUserUsageStats(request: Request, env: Env): Promise<Res
     
     if (!userId) {
       return Response.json({ error: 'Missing userId parameter' }, { status: 400 });
+    }
+    
+    if (!env.SUPABASE_SERVICE_KEY || !env.SUPABASE_URL) {
+      return Response.json({ error: 'Missing Supabase configuration' }, { status: 500 });
     }
     
     const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);

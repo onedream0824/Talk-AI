@@ -4,8 +4,8 @@
 type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'widget' | 'settings' | 'team';
 
 interface AgentSettings {
-  id: string; // For multi-agent selection
-  agentId: string;
+  id: string; // UUID voice_agent_id for new APIs
+  agentId: string; // Legacy string agent_id
   assistantId?: string;
   domain: string;
   voicePreference: string;

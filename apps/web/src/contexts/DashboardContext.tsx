@@ -300,6 +300,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
 
       // Process all agents
       const processedAgents: AgentSettings[] = data?.map((agent: any) => ({
+        id: agent.id, // UUID for new conversations API
         agentId: agent.agent_id,
         assistantId: agent.vapi_assistant_id,
         domain: agent.domain,
