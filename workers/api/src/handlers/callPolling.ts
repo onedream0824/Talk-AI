@@ -8,6 +8,7 @@ interface VapiCall {
   type: 'inboundPhoneCall' | 'outboundPhoneCall' | 'webCall';
   startedAt: string;
   endedAt?: string;
+  endedReason?: string;
   cost?: number;
   costBreakdown?: {
     transport?: number;
@@ -26,6 +27,16 @@ interface VapiCall {
   recordingUrl?: string;
   summary?: string;
   transcript?: string;
+  analysis?: {
+    summary?: string;
+    structuredData?: {
+      email?: string;
+      full_name?: string;
+      inquiry_overview?: string;
+      [key: string]: any;
+    };
+    successEvaluation?: string;
+  };
   createdAt: string;
   updatedAt: string;
 }
@@ -331,6 +342,7 @@ function processCallData(call: VapiCall, agentId: string, userId: string, assist
     call_type: call.type,
     started_at: call.startedAt,
     ended_at: call.endedAt,
+    end_reason: call.endedReason || null,
     duration_seconds: duration,
     cost_usd: call.cost || 0,
     cost_breakdown: call.costBreakdown || null,
@@ -339,6 +351,9 @@ function processCallData(call: VapiCall, agentId: string, userId: string, assist
     sentiment,
     messages_count: call.messages?.length || 0,
     recording_url: call.recordingUrl,
+    customer_name: call.analysis?.structuredData?.full_name || null,
+    customer_email: call.analysis?.structuredData?.email || null,
+    inquiry_type: call.analysis?.structuredData?.inquiry_overview || null,
     local_recording_path: null, // Will be populated when recording is downloaded
     recording_downloaded_at: null, // Will be set when recording is downloaded
     processed_at: new Date().toISOString()

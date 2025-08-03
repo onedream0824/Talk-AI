@@ -12,6 +12,13 @@
 	},
 
 	/**
+	 * Scheduled Triggers
+	 */
+	"triggers": {
+		"crons": ["* * * * *"]
+	},
+
+	/**
 	 * Environment Variables & CSP Headers
 	 */
 	"vars": { 

@@ -73,6 +73,33 @@ export default function ConversationsSection() {
     }
   };
 
+  // Get end reason badge styling
+  const getEndReasonBadge = (endReason?: string) => {
+    switch (endReason?.toLowerCase()) {
+      case 'customer-ended-call':
+        return 'bg-green-100 text-green-800';
+      case 'assistant-ended-call':
+        return 'bg-blue-100 text-blue-800';
+      case 'failed':
+      case 'error':
+        return 'bg-red-100 text-red-800';
+      case 'no-answer':
+      case 'busy':
+        return 'bg-yellow-100 text-yellow-800';
+      default:
+        return 'bg-gray-100 text-gray-800';
+    }
+  };
+
+  // Format end reason for display
+  const formatEndReason = (endReason?: string) => {
+    if (!endReason) return 'Unknown';
+    return endReason
+      .split('-')
+      .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+      .join(' ');
+  };
+
   // Get sentiment badge
   const getSentimentBadge = (sentiment?: string) => {
     switch (sentiment?.toLowerCase()) {
@@ -124,28 +151,6 @@ export default function ConversationsSection() {
       hour: '2-digit',
       minute: '2-digit'
     });
-  };
-
-  // Format end reason
-  const formatEndReason = (endReason?: string) => {
-    if (!endReason) return 'Unknown';
-    return endReason.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
-  };
-
-  // Get end reason badge color
-  const getEndReasonBadge = (endReason?: string) => {
-    switch (endReason?.toLowerCase()) {
-      case 'customer-ended-call':
-        return 'bg-green-100 text-green-800';
-      case 'assistant-ended-call':
-        return 'bg-blue-100 text-blue-800';
-      case 'customer-hung-up':
-        return 'bg-yellow-100 text-yellow-800';
-      case 'call-timeout':
-        return 'bg-red-100 text-red-800';
-      default:
-        return 'bg-gray-100 text-gray-800';
-    }
   };
 
   // Show message if no agent is selected
@@ -259,8 +264,8 @@ export default function ConversationsSection() {
                       <div>
                         <span className="font-medium">End Reason:</span>
                         <div className="mt-1">
-                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getEndReasonBadge(call.endedReason)}`}>
-                            {formatEndReason(call.endedReason)}
+                          <span className={`px-2 py-1 rounded-full text-xs font-medium ${getEndReasonBadge(call.end_reason || call.endedReason)}`}>
+                            {formatEndReason(call.end_reason || call.endedReason)}
                           </span>
                         </div>
                       </div>
@@ -284,6 +289,36 @@ export default function ConversationsSection() {
                         </div>
                       </div>
                     </div>
+
+                    {/* Customer Information */}
+                    {(call.customer_name || call.customer_email || call.inquiry_type) && (
+                      <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-700">
+                        <div className="flex items-center mb-2">
+                          <FileText className="w-4 h-4 text-blue-600 mr-2" />
+                          <span className="text-sm font-medium text-blue-800 dark:text-blue-300">Customer Information</span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+                          {call.customer_name && (
+                            <div>
+                              <span className="font-medium text-gray-700 dark:text-gray-300">Name:</span>
+                              <div className="text-gray-900 dark:text-gray-100">{call.customer_name}</div>
+                            </div>
+                          )}
+                          {call.customer_email && (
+                            <div>
+                              <span className="font-medium text-gray-700 dark:text-gray-300">Email:</span>
+                              <div className="text-gray-900 dark:text-gray-100">{call.customer_email}</div>
+                            </div>
+                          )}
+                          {call.inquiry_type && (
+                            <div>
+                              <span className="font-medium text-gray-700 dark:text-gray-300">Inquiry:</span>
+                              <div className="text-gray-900 dark:text-gray-100">{call.inquiry_type}</div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
 
                     {call.transcript && (
                       <div className="mt-3 p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
@@ -365,8 +400,8 @@ export default function ConversationsSection() {
                 <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-3">
                   <span className="font-medium text-gray-700 dark:text-gray-300">End Reason</span>
                   <div className="mt-1">
-                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${getEndReasonBadge(selectedConversation.endedReason)}`}>
-                      {formatEndReason(selectedConversation.endedReason)}
+                    <span className={`px-2 py-1 rounded-full text-xs font-medium ${getEndReasonBadge(selectedConversation.end_reason || selectedConversation.endedReason)}`}>
+                      {formatEndReason(selectedConversation.end_reason || selectedConversation.endedReason)}
                     </span>
                   </div>
                 </div>
@@ -387,6 +422,36 @@ export default function ConversationsSection() {
                   </div>
                 </div>
               </div>
+
+              {/* Customer Information */}
+              {(selectedConversation.customer_name || selectedConversation.customer_email || selectedConversation.inquiry_type) && (
+                <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 border border-blue-200 dark:border-blue-700">
+                  <h4 className="font-medium text-blue-800 dark:text-blue-300 mb-3 flex items-center">
+                    <FileText className="w-4 h-4 mr-2" />
+                    Customer Information
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {selectedConversation.customer_name && (
+                      <div className="bg-white dark:bg-gray-800 rounded-lg p-3">
+                        <span className="font-medium text-gray-700 dark:text-gray-300">Name</span>
+                        <div className="mt-1 text-gray-900 dark:text-gray-100">{selectedConversation.customer_name}</div>
+                      </div>
+                    )}
+                    {selectedConversation.customer_email && (
+                      <div className="bg-white dark:bg-gray-800 rounded-lg p-3">
+                        <span className="font-medium text-gray-700 dark:text-gray-300">Email</span>
+                        <div className="mt-1 text-gray-900 dark:text-gray-100">{selectedConversation.customer_email}</div>
+                      </div>
+                    )}
+                    {selectedConversation.inquiry_type && (
+                      <div className="bg-white dark:bg-gray-800 rounded-lg p-3">
+                        <span className="font-medium text-gray-700 dark:text-gray-300">Inquiry Type</span>
+                        <div className="mt-1 text-gray-900 dark:text-gray-100">{selectedConversation.inquiry_type}</div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* Full Transcript */}
               <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">

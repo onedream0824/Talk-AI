@@ -416,4 +416,30 @@ export default {
 			},
 		});
 	},
+
+	/**
+	 * Scheduled handler for cron triggers
+	 * Automatically polls VAPI for new calls every minute
+	 */
+	async scheduled(event, env, ctx) {
+		const timestamp = new Date().toISOString();
+		console.log(`[${timestamp}] CRON TRIGGER: Starting automatic call polling...`);
+		console.log(`[${timestamp}] Event type:`, event.type);
+		console.log(`[${timestamp}] Cron schedule:`, event.cron);
+		
+		try {
+			// Import and run the call polling function
+			const { pollAndUpdateCalls } = await import('./handlers/callPolling');
+			console.log(`[${timestamp}] CRON: Imported pollAndUpdateCalls function`);
+			
+			const result = await pollAndUpdateCalls(env);
+			const responseData = await result.json();
+			
+			console.log(`[${timestamp}] CRON SUCCESS: Call polling completed:`, responseData);
+			
+		} catch (error) {
+			console.error(`[${timestamp}] CRON ERROR: Call polling failed:`, error);
+			console.error(`[${timestamp}] Error stack:`, error instanceof Error ? error.stack : 'No stack trace');
+		}
+	},
 } satisfies ExportedHandler<Env>;

@@ -62,6 +62,17 @@ export async function handleConversations(request: Request, env: Env): Promise<R
     }
     
     const token = authHeader.slice(7);
+    
+    if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_KEY) {
+      return new Response(JSON.stringify({
+        error: 'Configuration error',
+        message: 'Supabase configuration missing'
+      }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    
     const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
     
     // Verify the token and get user info
@@ -88,6 +99,7 @@ export async function handleConversations(request: Request, env: Env): Promise<R
         call_type,
         started_at,
         ended_at,
+        end_reason,
         duration_seconds,
         cost_usd,
         transcript,
@@ -96,6 +108,9 @@ export async function handleConversations(request: Request, env: Env): Promise<R
         messages_count,
         recording_url,
         local_recording_path,
+        customer_name,
+        customer_email,
+        inquiry_type,
         voice_agents!call_records_voice_agent_id_fkey(id, domain, vapi_assistant_id, organization_id)
       `)
       .order('started_at', { ascending: false })
@@ -131,7 +146,7 @@ export async function handleConversations(request: Request, env: Env): Promise<R
     
     // Verify user has access to these conversations (through organization membership)
     if (callRecords && callRecords.length > 0) {
-      const organizationId = callRecords[0].voice_agents.organization_id;
+      const organizationId = (callRecords[0].voice_agents as any).organization_id;
       
       if (organizationId) {
         const { data: membership, error: memberError } = await supabase
@@ -176,6 +191,11 @@ export async function handleConversations(request: Request, env: Env): Promise<R
         sentiment: record.sentiment || 'neutral',
         messagesCount: record.messages_count || 0,
         recordingUrl,
+        // Customer data and call details
+        endedReason: record.end_reason,
+        customerName: record.customer_name,
+        customerEmail: record.customer_email,
+        inquiryType: record.inquiry_type,
         // Additional fields for enhanced functionality
         agentId: record.agent_id,
         domain: record.voice_agents.domain,
