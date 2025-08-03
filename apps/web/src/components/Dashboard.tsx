@@ -1628,7 +1628,7 @@ function ProfileSection({
 
           {/* Login History Modal */}
           {showActiveSessions && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center z-[9999]">
               <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[80vh] overflow-y-auto">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Active Sessions</h3>
@@ -1690,7 +1690,7 @@ function ProfileSection({
 
           {/* Export Data Confirmation Modal */}
           {showExportData && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center z-[9999]">
               <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Export Account Data</h3>
@@ -1745,7 +1745,7 @@ function ProfileSection({
 
           {/* Delete Account Confirmation Modal */}
           {showDeleteAccount && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+            <div className="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center z-[9999]">
               <div className="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-md w-full mx-4">
                 <div className="flex items-center justify-between mb-4">
                   <h3 className="text-lg font-semibold text-red-800 dark:text-red-300">Delete Account</h3>
@@ -2490,7 +2490,7 @@ function ConversationsSection({ settings }: { settings: AgentSettings }) {
 
       {/* Conversation Detail Modal */}
       {selectedConversation && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+        <div className="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center p-4 z-[9999]">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-4xl w-full max-h-[80vh] overflow-hidden">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
