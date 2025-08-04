@@ -294,14 +294,14 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     if (!finalScrapedContent) {
       try {
           console.log('No content available, fetching from domain:', domain);
-        const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`, {
+        const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?domain=${encodeURIComponent(domain)}`, {
           method: 'GET',
           headers: { 'Accept': 'application/json' }
         });
         
         if (scrapeResponse.ok) {
           const scrapeData = await scrapeResponse.json() as any;
-          finalScrapedContent = scrapeData.content || '';
+          finalScrapedContent = scrapeData.cleanedHtml || '';
           console.log('Scraped content length:', finalScrapedContent.length);
         } else {
           console.warn('Failed to scrape domain, using fallback content');

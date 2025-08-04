@@ -165,15 +165,20 @@ async function handlePaymentCompleted(event: StripeEvent, env: Env, request: Req
       // For production, scrape the domain content
       let scrapedContent = '';
       try {
-        const url = new URL(request.url);
-        const workerBaseUrl = `${url.protocol}//${url.host}`;
-        const scrapeResponse = await fetch(`${workerBaseUrl}/api/scrape?url=${encodeURIComponent(`https://${domain}`)}`);
+        const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?domain=${encodeURIComponent(domain)}`, {
+          method: 'GET',
+          headers: { 'Accept': 'application/json' }
+        });
         if (scrapeResponse.ok) {
           const scrapeData = await scrapeResponse.json();
-          scrapedContent = scrapeData.content || '';
+          scrapedContent = scrapeData.cleanedHtml || '';
+          console.log(`Webhook: Successfully scraped ${domain}, content length: ${scrapedContent.length}`);
+        } else {
+          console.warn(`Webhook: Scrape response failed for ${domain}:`, scrapeResponse.status, scrapeResponse.statusText);
+          scrapedContent = `Website content for ${domain} - a business that provides services to customers.`;
         }
       } catch (scrapeError) {
-        console.warn('Could not scrape domain content:', scrapeError);
+        console.warn('Webhook: Could not scrape domain content:', scrapeError);
         scrapedContent = `Website content for ${domain} - a business that provides services to customers.`;
       }
 
