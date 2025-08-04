@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
 import { useAuth } from '../AuthProvider';
-import { CreditCard, Lock, CheckCircle, Loader2, Shield, ArrowLeft } from 'lucide-react';
+import { CreditCard, Lock, CheckCircle, Loader2, Shield } from 'lucide-react';
 
 // API configuration - using Vite proxy for local development
 const API_BASE_URL = '/api';
@@ -258,13 +258,12 @@ export default function PayStep() {
               You're almost done! Enter your details and we'll redirect you to Stripe's secure checkout.
             </p>
 
-            {/* Back to pricing button */}
+            {/* Back button */}
             <button
               onClick={handleBackToPricing}
-              className="inline-flex items-center gap-2 text-sm text-purple-600 hover:text-purple-700 mt-4"
+              className="absolute top-6 left-6 w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-full hover:bg-white dark:hover:bg-gray-800 transition-all duration-200 shadow-sm hover:shadow-md"
             >
-              <ArrowLeft className="w-4 h-4" />
-              Back to pricing
+              ←
             </button>
           </div>
 

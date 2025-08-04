@@ -6,7 +6,7 @@ import { Copy, CheckCircle } from 'lucide-react';
 
 const SnippetStep: React.FC = () => {
   const navigate = useNavigate();
-  const { userData, clearAfterDashboardNavigation } = useOnboardingStore();
+  const { userData, clearAfterDashboardNavigation, previousStep } = useOnboardingStore();
   const { user, signIn } = useAuth();
   const [copied, setCopied] = useState(false);
   const [snippet, setSnippet] = useState('');
@@ -101,6 +101,11 @@ ${userData.widgetCode}
         console.error('Sign in failed:', error);
       }
     }
+  };
+
+  const handleBack = () => {
+    previousStep();
+    navigate('/pay');
   };
 
   return (
@@ -211,6 +216,14 @@ ${userData.widgetCode}
             </div>
           </div>
         )}
+
+        {/* Back button */}
+        <button
+          onClick={handleBack}
+          className="absolute top-6 left-6 w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-full hover:bg-white dark:hover:bg-gray-800 transition-all duration-200 shadow-sm hover:shadow-md"
+        >
+          ←
+        </button>
 
         {/* Dashboard Button */}
         <div className="text-center">

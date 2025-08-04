@@ -29,7 +29,7 @@ const voiceOptions = [
 
 export default function VoiceDemoStep() {
   const navigate = useNavigate();
-  const { nextStep, updateUserData, userData } = useOnboardingStore();
+  const { nextStep, previousStep, updateUserData, userData } = useOnboardingStore();
   const [selectedVoice, setSelectedVoice] = useState(userData.voicePreference || '');
   const [playingVoice, setPlayingVoice] = useState<string | null>(null);
   const [loadingAudio, setLoadingAudio] = useState<string | null>(null);
@@ -123,6 +123,11 @@ export default function VoiceDemoStep() {
     }
   };
 
+  const handleBack = () => {
+    previousStep();
+    navigate('/lookup');
+  };
+
   if (showDemo) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-purple-50 via-white to-indigo-50 dark:from-purple-950/20 dark:via-gray-950 dark:to-indigo-950/20">
@@ -148,6 +153,14 @@ export default function VoiceDemoStep() {
               <AgentDemoPanel />
             </div>
             
+            {/* Back button */}
+            <button
+              onClick={handleBack}
+              className="absolute top-6 left-6 w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-full hover:bg-white dark:hover:bg-gray-800 transition-all duration-200 shadow-sm hover:shadow-md"
+            >
+              ←
+            </button>
+
             {/* Action Buttons */}
             <div className="flex gap-6 justify-center flex-wrap">
               <button
@@ -261,6 +274,14 @@ export default function VoiceDemoStep() {
               </div>
             ))}
           </div>
+
+          {/* Back button */}
+          <button
+            onClick={handleBack}
+            className="absolute top-6 left-6 w-10 h-10 flex items-center justify-center text-gray-400 hover:text-gray-600 dark:text-gray-500 dark:hover:text-gray-300 bg-white/80 dark:bg-gray-800/80 backdrop-blur-sm border border-gray-200/50 dark:border-gray-700/50 rounded-full hover:bg-white dark:hover:bg-gray-800 transition-all duration-200 shadow-sm hover:shadow-md"
+          >
+            ←
+          </button>
 
           {/* Action Buttons */}
           <div className="flex gap-6 justify-center flex-wrap">
