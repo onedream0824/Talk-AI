@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { getVoiceConfig } from '../config/voices';
 
 // Request interfaces
 interface CreateVoiceAgentRequest {
@@ -316,8 +317,9 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     // Create VAPI assistant with comprehensive schema
     const firstMessage = `Hi! Welcome to ${domain}. How can I help you today?`;
     
-    // Generate voice assistant name
-    const voiceName = voicePreference === 'male' ? 'Alex' : 'Sarah';
+    // Get voice configuration
+    const voiceConfig = getVoiceConfig(voicePreference);
+    const voiceName = voiceConfig.name;
     const businessName = domain.replace(/\.(com|net|org|au|co\.uk)$/i, '').split('.').pop() || domain;
 
     // Prepare the comprehensive system prompt with actual content
@@ -400,13 +402,19 @@ Visitors typically want to:
       },
       body: JSON.stringify({
         name: `${businessName} Voice Assistant`,
-        voice: {
-          model: "eleven_turbo_v2_5",
-          voiceId: voicePreference === 'male' ? "21m00Tcm4TlvDq8ikWAM" : "EXAVITQu4vr4xnSDxMaL",
-          provider: "11labs",
-          stability: 0.5,
-          similarityBoost: 0.75
-        },
+        voice: voiceConfig.provider === 'vapi' 
+          ? {
+              provider: voiceConfig.provider,
+              voiceId: voiceConfig.voiceId
+            }
+          : {
+              provider: voiceConfig.provider,
+              voiceId: voiceConfig.voiceId,
+              model: voiceConfig.model,
+              style: voiceConfig.style,
+              stability: voiceConfig.stability,
+              similarityBoost: voiceConfig.similarityBoost
+            },
         model: {
           model: "gpt-4o",
           messages: [

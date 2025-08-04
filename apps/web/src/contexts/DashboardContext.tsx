@@ -389,14 +389,21 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
           canCreateMore: maxAgents === -1 || activeAgentCount < maxAgents
         });
         
-        // Clear onboarding data
-        try {
-          const { useOnboardingStore } = await import('../store/onboardingStore');
-          const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
-          clearAfterDashboardNavigation();
-          console.log('✅ DashboardContext: Onboarding data cleared successfully');
-        } catch (clearError) {
-          console.warn('⚠️ DashboardContext: Failed to clear onboarding data:', clearError);
+        // Clear onboarding data only if user is actually on dashboard routes (not snippet)
+        const currentPath = window.location.pathname;
+        const isOnDashboard = currentPath.startsWith('/dashboard');
+        
+        if (isOnDashboard) {
+          try {
+            const { useOnboardingStore } = await import('../store/onboardingStore');
+            const { clearAfterDashboardNavigation } = useOnboardingStore.getState();
+            clearAfterDashboardNavigation();
+            console.log('✅ DashboardContext: Onboarding data cleared successfully (dashboard navigation)');
+          } catch (clearError) {
+            console.warn('⚠️ DashboardContext: Failed to clear onboarding data:', clearError);
+          }
+        } else {
+          console.log('🔄 DashboardContext: Skipping onboarding data clear (still in onboarding flow)');
         }
         
       } else {

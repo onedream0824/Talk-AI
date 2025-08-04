@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useOnboardingStore } from '../store/onboardingStore';
 import { VoiceWaveform } from './VoiceWaveform';
+import { getVoiceConfig } from '../config/voices';
 
 // Type definitions for Vapi SDK
 interface VapiClient {
@@ -18,24 +19,6 @@ interface VapiConstructor {
 interface VapiModule {
   default: VapiConstructor;
 }
-
-// Voice configurations
-const voiceConfigs = {
-  sarah: {
-    provider: "11labs",
-    voiceId: "sx8pHRzXdQfuUYPGFK7X"
-  },
-  james: {
-    provider: "11labs",
-    voiceId: "nPczCjzI2devNBz1zQrb",
-    stability: 0.5,
-    similarityBoost: 0.75
-  },
-  emma: {
-    provider: "11labs",
-    voiceId: "21m00Tcm4TlvDq8ikWAM"
-  }
-};
 
 // Add call status type
 type CallStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
@@ -195,8 +178,8 @@ export function AgentDemoPanel() {
       
       // Get selected voice or default to sarah
       const selectedVoice = userData.voicePreference || 'sarah';
-      const voiceName = selectedVoice.charAt(0).toUpperCase() + selectedVoice.slice(1);
-      const voiceConfig = voiceConfigs[selectedVoice as keyof typeof voiceConfigs];
+      const voiceConfig = getVoiceConfig(selectedVoice);
+      const voiceName = voiceConfig.name;
       
       const assistantConfig = {
         // Transcriber configuration
@@ -220,7 +203,19 @@ export function AgentDemoPanel() {
         },
         
         // Voice configuration
-        voice: voiceConfig,
+        voice: voiceConfig.provider === 'vapi' 
+          ? {
+              provider: voiceConfig.provider,
+              voiceId: voiceConfig.voiceId
+            }
+          : {
+              provider: voiceConfig.provider,
+              voiceId: voiceConfig.voiceId,
+              model: voiceConfig.model,
+              style: voiceConfig.style,
+              stability: voiceConfig.stability,
+              similarityBoost: voiceConfig.similarityBoost
+            },
         
         // Message configuration
         firstMessage: `Hello! I'm ${voiceName}, your virtual assistant for ${userData.companyName || 'this company'}. How can I help you today?`,

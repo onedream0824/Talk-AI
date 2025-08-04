@@ -249,6 +249,22 @@ function SnippetRouteHandler() {
 
       console.log('✅ User authentication verified');
 
+      // First, check if an agent already exists for this domain
+      console.log('🔍 Checking for existing agent for domain:', userData.domain);
+      const existingAgent = await checkForExistingAgent();
+      if (existingAgent) {
+        console.log('✅ Found existing agent, using it instead of creating new one:', existingAgent);
+        updateUserData({
+          agentId: existingAgent.agent_id,
+          assistantId: existingAgent.vapi_assistant_id,
+          widgetCode: existingAgent.widget_code,
+          firstMessage: existingAgent.first_message
+        });
+        return;
+      }
+      
+      console.log('🆕 No existing agent found, proceeding with creation');
+
       // First, use uploaded file content, then scraped content, then scrape if needed
       let scrapedContent = userData.fallbackContent || userData.scrapedContent;
       if (!scrapedContent && userData.domain) {
@@ -351,6 +367,60 @@ function SnippetRouteHandler() {
       }
     } catch (error) {
       console.error('❌ Agent creation error:', error);
+    }
+  };
+
+  const checkForExistingAgent = async () => {
+    try {
+      if (!session?.access_token || !userData.domain) {
+        return null;
+      }
+
+      // Query the user's organization to get organization_id first
+      const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+      const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+      
+      // Get user's organization
+      const orgResponse = await fetch(`${supabaseUrl}/rest/v1/organization_members?user_id=eq.${session.user.id}&select=organization_id`, {
+        headers: {
+          'apikey': anonKey,
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!orgResponse.ok) {
+        console.warn('Failed to get user organization');
+        return null;
+      }
+
+      const orgData = await orgResponse.json();
+      if (!orgData.length) {
+        console.warn('No organization found for user');
+        return null;
+      }
+
+      const organizationId = orgData[0].organization_id;
+      
+      // Check for existing agent with this domain in this organization
+      const agentResponse = await fetch(`${supabaseUrl}/rest/v1/voice_agents?domain=eq.${userData.domain}&organization_id=eq.${organizationId}&select=*`, {
+        headers: {
+          'apikey': anonKey,
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      if (!agentResponse.ok) {
+        console.warn('Failed to check for existing agents');
+        return null;
+      }
+
+      const agents = await agentResponse.json();
+      return agents.length > 0 ? agents[0] : null;
+    } catch (error) {
+      console.error('Error checking for existing agent:', error);
+      return null;
     }
   };
 

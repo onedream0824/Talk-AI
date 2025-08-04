@@ -1,5 +1,6 @@
 import { Env } from '../types';
 import { StripeClient, errorResponse, jsonResponse } from '../utils/stripe';
+import { getVoiceConfig } from '../config/voices';
 
 interface StripeEvent {
   id: string;
@@ -176,17 +177,21 @@ async function handlePaymentCompleted(event: StripeEvent, env: Env, request: Req
         scrapedContent = `Website content for ${domain} - a business that provides services to customers.`;
       }
 
-      // Create VAPI assistant
-      const voiceConfig = voicePreset === 'james' ? {
-        provider: '11labs',
-        voiceId: '21m00Tcm4TlvDq8ikWAM', // Male voice
-      } : voicePreset === 'emma' ? {
-        provider: '11labs',
-        voiceId: 'EXAVITQu4vr4xnSDxMaL', // Female voice
-      } : {
-        provider: '11labs', 
-        voiceId: 'EXAVITQu4vr4xnSDxMaL', // Default to female
-      };
+      // Create VAPI assistant with correct voice configuration
+      const voiceConfig = getVoiceConfig(voicePreset || 'sarah');
+      const voiceSettings = voiceConfig.provider === 'vapi'
+        ? {
+            provider: voiceConfig.provider,
+            voiceId: voiceConfig.voiceId
+          }
+        : {
+            provider: voiceConfig.provider,
+            voiceId: voiceConfig.voiceId,
+            model: voiceConfig.model,
+            style: voiceConfig.style,
+            stability: voiceConfig.stability,
+            similarityBoost: voiceConfig.similarityBoost
+          };
 
       const assistantResponse = await fetch('https://api.vapi.ai/assistant', {
         method: 'POST',
@@ -208,7 +213,7 @@ async function handlePaymentCompleted(event: StripeEvent, env: Env, request: Req
               }
             ]
           },
-          voice: voiceConfig,
+          voice: voiceSettings,
           firstMessage: `Hi! Welcome to ${domain}. How can I help you today?`,
           transcriber: {
             provider: 'deepgram',

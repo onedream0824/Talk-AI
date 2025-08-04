@@ -2,30 +2,9 @@ import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useOnboardingStore } from '../../store/onboardingStore';
 import { AgentDemoPanel } from '../AgentDemoPanel';
+import { getVoiceOptions } from '../../config/voices';
 
-const voiceOptions = [
-  {
-    id: 'sarah',
-    name: 'Sarah',
-    description: 'Professional, warm, and friendly',
-    preview: 'Hello! I\'m Sarah, and I\'ll be helping your customers learn about your business.',
-    audioFile: '/audio/voice-samples/sarah-voice.wav'
-  },
-  {
-    id: 'james',
-    name: 'James',
-    description: 'Confident, authoritative, and clear',
-    preview: 'Hi there! I\'m James, ready to engage with your website visitors professionally.',
-    audioFile: '/audio/voice-samples/james-voice.wav'
-  },
-  {
-    id: 'emma',
-    name: 'Emma',
-    description: 'Energetic, approachable, and engaging',
-    preview: 'Hey! I\'m Emma, and I love helping people discover what makes your business special!',
-    audioFile: '/audio/voice-samples/emma-voice.wav'
-  }
-];
+const voiceOptions = getVoiceOptions();
 
 export default function VoiceDemoStep() {
   const navigate = useNavigate();

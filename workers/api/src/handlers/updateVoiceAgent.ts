@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { Env } from '../types';
+import { getVoiceConfig } from '../config/voices';
 
 interface UpdateVoiceAgentRequest {
   agentId: string;
@@ -29,6 +30,10 @@ interface VAPIAssistantUpdate {
     provider: string;
     voiceId: string;
     speed?: number; // For speech rate
+    model?: string; // For 11Labs
+    style?: number; // For 11Labs
+    stability?: number; // For 11Labs
+    similarityBoost?: number; // For 11Labs
   };
   transcriber?: {
     provider: string;
@@ -150,10 +155,23 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
 
     // Update voice settings if provided
     if (voicePreference || speechRate) {
-      vapiUpdate.voice = {
-        provider: '11labs',
-        voiceId: voicePreference ? mapVoicePreference(voicePreference) : mapVoicePreference(agentData.voice_preference)
-      };
+      const selectedVoice = voicePreference || agentData.voice_preference;
+      const voiceConfig = getVoiceConfig(selectedVoice);
+      
+      // Use the correct provider and voiceId from shared config
+      vapiUpdate.voice = voiceConfig.provider === 'vapi'
+        ? {
+            provider: voiceConfig.provider,
+            voiceId: voiceConfig.voiceId
+          }
+        : {
+            provider: voiceConfig.provider,
+            voiceId: voiceConfig.voiceId,
+            model: voiceConfig.model,
+            style: voiceConfig.style,
+            stability: voiceConfig.stability,
+            similarityBoost: voiceConfig.similarityBoost
+          };
       
       // Add speech rate if provided
       if (speechRate) {
@@ -298,18 +316,7 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
   }
 }
 
-// Helper function to map voice preference to VAPI voice ID
-function mapVoicePreference(preference: string): string {
-  const voiceMap: Record<string, string> = {
-    'sarah': 'EXAVITQu4vr4xnSDxMaL', // Female, professional
-    'james': '21m00Tcm4TlvDq8ikWAM', // Male, friendly  
-    'emma': 'pNInz6obpgDQGcFmaJgB', // Female, warm
-    'male': '21m00Tcm4TlvDq8ikWAM',
-    'female': 'EXAVITQu4vr4xnSDxMaL'
-  };
-  
-  return voiceMap[preference] || voiceMap['sarah'];
-}
+// Note: Voice preference mapping now handled by shared config in ../config/voices.ts
 
 // Helper function to generate system prompt with specific tone
 function generateSystemPromptWithTone(domain: string, content: string, tone: 'professional' | 'friendly' | 'casual'): string {
