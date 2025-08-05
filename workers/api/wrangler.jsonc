@@ -34,7 +34,8 @@
 		"SENDGRID_API_KEY": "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",
 		"SENDGRID_FROM_EMAIL": "noreply@talkai.com.au",
 		"SENDGRID_FROM_NAME": "Talk AI Team",
-		"FRONTEND_URL": "http://localhost:5173"
+		"FRONTEND_URL": "http://localhost:5173",
+		"WORKER_URL": "https://api.jonas-470.workers.dev"
 	},
 
 	/**
