@@ -260,37 +260,9 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
 
     console.log('Generated agent ID:', agentId);
 
-    // Get content from content management system first, fallback to scraped content
-    let finalScrapedContent = '';
-    let contentFromExistingPages = false; // Track if content came from existing content_pages
+    // Get content from the provided sources (scrapedContent or fallbackContent)
+    let finalScrapedContent = scrapedContent || fallbackContent || '';
 
-    try {
-      // Try to get content from content management system
-      const { data: contentPages } = await supabase
-        .from('content_pages')
-        .select('title, content, path, status')
-        .eq('organization_id', organization.id)
-        .eq('status', 'active')
-        .order('is_primary', { ascending: false }) // Primary content first
-        .order('priority', { ascending: true });
-      
-      if (contentPages && contentPages.length > 0) {
-        // Combine content from content management system
-        finalScrapedContent = contentPages
-          .map(page => `${page.title}: ${page.content}`)
-          .join('\n\n')
-          .substring(0, 3000); // Limit for better prompt space
-        contentFromExistingPages = true; // Mark that content came from existing pages
-        console.log('Using content management system content, length:', finalScrapedContent.length);
-      }
-    } catch (contentError) {
-      console.warn('Failed to load content from content management system:', contentError);
-    }
-
-    // If no content management content, use provided content (scraped or fallback)
-    if (!finalScrapedContent) {
-      finalScrapedContent = scrapedContent || fallbackContent || '';
-    
     if (!finalScrapedContent) {
       try {
           console.log('No content available, fetching from domain:', domain);
@@ -310,7 +282,6 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
       } catch (scrapeError) {
         console.warn('Scraping error, using fallback content:', scrapeError);
         finalScrapedContent = `Welcome to ${domain}. We provide excellent services to our customers.`;
-        }
       }
     }
 
@@ -550,8 +521,8 @@ Visitors typically want to:
     if (agentFetchError || !createdAgent) {
       console.warn('Could not fetch created agent UUID for content creation:', agentFetchError);
     } else {
-      // Create content entries if we have content (and it's not from existing content_pages)
-      if (finalScrapedContent && finalScrapedContent.length > 0 && !contentFromExistingPages) {
+      // Create content entries if we have content
+      if (finalScrapedContent && finalScrapedContent.length > 0) {
         try {
           // Always create content_pages for text content (whether from scraping, file upload, or manual entry)
             console.log(`Creating content_pages entry for ${contentSource} content...`);
@@ -573,7 +544,7 @@ Visitors typically want to:
                 user_id: user.id,
                 title: title,
                 slug: slug,
-                path: contentSource === 'file' ? `/uploaded/${uploadedFileName || 'content'}` : '/',
+                path: contentSource === 'file' ? `/uploaded/${uploadedFileName || 'content'}` : `/${domain.replace(/\./g, '-')}`,
                 content: finalScrapedContent,
                 content_type: 'text',
                 source_type: contentSource === 'manual' ? 'manual' : contentSource === 'file' ? 'uploaded' : 'scraped',

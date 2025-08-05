@@ -369,7 +369,7 @@ async function handlePaymentCompleted(event: StripeEvent, env: Env, request: Req
                 user_id: userProfile.id,
                 title: `Website Content for ${domain}`,
                 slug: `homepage-${domain.replace(/\./g, '-')}`,
-                path: '/',
+                path: `/${domain.replace(/\./g, '-')}`,
                 content: scrapedContent,
                 content_type: 'text',
                 source_type: 'scraped',
