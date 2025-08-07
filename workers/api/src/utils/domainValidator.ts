@@ -28,13 +28,14 @@ export interface DomainValidationResult {
 
 /**
  * Validates domain format using RFC-compliant regex
+ * Supports both pure domains (example.com) and domains with paths (example.com/pricing)
  */
 export function isValidDomainFormat(domain: string): boolean {
   if (!domain || domain.length === 0 || domain.length > 253) {
     return false;
   }
   
-  // Remove protocol if present
+  // Remove protocol if present and extract just the domain part (before first /)
   const cleanDomain = domain.replace(/^https?:\/\//, '').split('/')[0].toLowerCase();
   
   // Check for obvious invalid patterns
@@ -77,7 +78,7 @@ export function isValidDomainFormat(domain: string): boolean {
     return false;
   }
   
-  // Check regex pattern
+  // Check regex pattern against the clean domain (without path)
   return DOMAIN_REGEX.test(cleanDomain);
 }
 

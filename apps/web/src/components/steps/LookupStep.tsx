@@ -31,12 +31,14 @@ export default function LookupStep() {
   const [hasConsented, setHasConsented] = useState(false);
   const [fallbackMode, setFallbackMode] = useState<FallbackMode>('none');
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
-  const [textContent, setTextContent] = useState('');
 
   const validateDomain = (domain: string): boolean => {
     // More flexible domain validation regex that supports multiple TLD levels like .com.au
+    // Now supports both pure domains (example.com) and domains with paths (example.com/pricing)
     const domainRegex = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9]?(\.[a-zA-Z0-9][a-zA-Z0-9-]{0,61}[a-zA-Z0-9]?)*\.[a-zA-Z]{2,}$/;
-    return domainRegex.test(domain.replace(/^https?:\/\//, '').replace(/^www\./, ''));
+    // Extract just the domain part (before first slash) for validation
+    const cleanDomain = domain.replace(/^https?:\/\//, '').split('/')[0].replace(/^www\./, '');
+    return domainRegex.test(cleanDomain);
   };
 
   const simulateProgressStages = () => {
@@ -64,11 +66,11 @@ export default function LookupStep() {
       return;
     }
 
-    // Clean and validate domain
+    // Clean and validate domain (supports both example.com and example.com/pricing)
     const cleanDomain = domain.trim().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/$/, '');
     
     if (!validateDomain(cleanDomain)) {
-      setError('Please enter a valid domain name (e.g., example.com)');
+      setError('Please enter a valid domain name (e.g., example.com or example.com/pricing)');
       return;
     }
 
@@ -289,23 +291,7 @@ export default function LookupStep() {
     }
   };
 
-  const handleTextSubmit = async () => {
-    if (!textContent.trim()) {
-      setError('Please enter some content about your business');
-      return;
-    }
-
-    if (textContent.length < 100) {
-      setError('Please provide at least 100 characters of content');
-      return;
-    }
-
-         try {
-       await processContentDirectly(textContent, domain || 'manual-content', 'manual');
-     } catch (err) {
-       setError('Failed to process the provided content. Please try again.');
-     }
-  };
+  
 
   const processContentDirectly = async (content: string, sourceDomain: string, source: 'file' | 'manual', fileName?: string) => {
     setIsAnalyzing(true);
@@ -416,7 +402,6 @@ export default function LookupStep() {
     setIsAnalyzing(false);
     setFallbackMode('none');
     setUploadedFile(null);
-    setTextContent('');
     setLoadingStage('idle');
     setLoadingProgress(0);
   };
@@ -553,27 +538,33 @@ export default function LookupStep() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L4.082 16.5c-.77.833.192 2.5 1.732 2.5z" />
                   </svg>
                 </div>
-                <h3 className="text-xl font-bold text-purple-800 dark:text-purple-200 mb-2">
-                  Can't Access Your Website?
+                <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">
+                  Having trouble accessing your website?
                 </h3>
-                <p className="text-purple-700 dark:text-purple-300 mb-6">
-                  {error && <span className="block mb-2 text-red-600 dark:text-red-400">{error}</span>}
-                  No problem! You can still create your AI voice assistant using one of these alternatives:
+                <p className="text-gray-600 dark:text-gray-400 mb-2">
+                  No problem! You can still create your AI voice assistant by uploading a content file.
                 </p>
+                {error && (
+                  <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/30 rounded-xl p-3 mb-4">
+                    <p className="text-sm text-red-700 dark:text-red-300">
+                      We couldn't access your website automatically. This might be due to security settings or temporary connectivity issues.
+                    </p>
+                  </div>
+                )}
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
+              <div className="max-w-md mx-auto">
                 {/* File Upload Option */}
                 <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-purple-200 dark:border-purple-800/50">
                   <div className="text-center mb-4">
-                    <div className="inline-flex items-center justify-center w-10 h-10 bg-purple-100 dark:bg-purple-900/30 rounded-full mb-3">
-                      <svg className="w-5 h-5 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <div className="inline-flex items-center justify-center w-12 h-12 bg-purple-100 dark:bg-purple-900/30 rounded-full mb-3">
+                      <svg className="w-6 h-6 text-purple-600 dark:text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                       </svg>
                     </div>
-                    <h4 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">Upload Content File</h4>
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">Upload Your Content</h4>
                     <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
-                      Upload a file with your business information (.txt, .html, .md)
+                      Upload a document containing your business information, services, or product details (.txt, .html, .md files)
                     </p>
                   </div>
                   
@@ -584,47 +575,27 @@ export default function LookupStep() {
                       onChange={handleFileUpload}
                       className="hidden"
                     />
-                    <div className="w-full px-4 py-3 text-center text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/20 border-2 border-dashed border-purple-300 dark:border-purple-700 rounded-xl hover:bg-purple-100 dark:hover:bg-purple-900/30 cursor-pointer transition-colors">
+                    <div className="w-full px-6 py-4 text-center text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-900/20 border-2 border-dashed border-purple-300 dark:border-purple-700 rounded-xl hover:bg-purple-100 dark:hover:bg-purple-900/30 cursor-pointer transition-all duration-200 hover:border-purple-400 dark:hover:border-purple-600">
                       {uploadedFile ? (
-                        <span className="text-sm font-medium">{uploadedFile.name}</span>
+                        <div className="flex items-center justify-center space-x-2">
+                          <svg className="w-4 h-4 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                          </svg>
+                          <span className="text-sm font-medium text-green-700 dark:text-green-400">{uploadedFile.name}</span>
+                        </div>
                       ) : (
-                        <span className="text-sm font-medium">Choose File</span>
+                        <div className="flex items-center justify-center space-x-2">
+                          <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                          </svg>
+                          <span className="font-medium">Choose File</span>
+                        </div>
                       )}
                     </div>
                   </label>
                 </div>
 
-                {/* Text Input Option */}
-                <div className="bg-white dark:bg-gray-800 rounded-2xl p-6 border border-purple-200 dark:border-purple-800/50">
-                  <div className="text-center mb-4">
-                    <div className="inline-flex items-center justify-center w-10 h-10 bg-indigo-100 dark:bg-indigo-900/30 rounded-full mb-3">
-                      <svg className="w-5 h-5 text-indigo-600 dark:text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
-                      </svg>
-                    </div>
-                    <h4 className="font-semibold text-gray-900 dark:text-gray-100 mb-2">Enter Text Manually</h4>
-                    <p className="text-sm text-gray-600 dark:text-gray-300 mb-4">
-                      Paste or type information about your business
-                    </p>
-                  </div>
-                  
-                  <div className="space-y-3">
-                    <textarea
-                      value={textContent}
-                      onChange={(e) => setTextContent(e.target.value)}
-                      placeholder="Describe your business, services, products, or any other relevant information..."
-                      className="w-full px-3 py-2 text-sm bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:border-transparent resize-none"
-                      rows={4}
-                    />
-                    <button
-                      onClick={handleTextSubmit}
-                      disabled={textContent.length < 100}
-                      className="w-full px-4 py-2 text-sm font-medium text-white bg-gradient-to-r from-purple-600 to-indigo-600 rounded-xl hover:from-purple-700 hover:to-indigo-700 focus:ring-4 focus:ring-purple-500/25 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-                    >
-                      Process Text ({textContent.length}/100+ chars)
-                    </button>
-                  </div>
-                </div>
+
               </div>
 
               <div className="text-center mt-6">

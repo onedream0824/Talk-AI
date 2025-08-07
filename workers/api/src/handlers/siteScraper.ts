@@ -11,6 +11,8 @@ import { handleDomainLookup } from './domainLookup';
  */
 export interface SiteScraperResponse {
   domain: string;
+  targetPath: string;
+  includeSubpages: boolean;
   monthlyVisits: number | null;
   avgSession: number | null;
   cleanedHtml: string;
@@ -416,7 +418,7 @@ async function fetchPageHtml(url: string, attempt: number = 1): Promise<string |
   
   try {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 20000); // 20 second timeout
+    const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout for robust scraping
     
     const response = await fetch(url, {
       method: 'GET',
@@ -504,11 +506,13 @@ async function fetchPageHtml(url: string, attempt: number = 1): Promise<string |
     return html;
     
   } catch (error) {
-    console.log(`Error fetching ${url} (attempt ${attempt}):`, error);
+    const isTimeout = error instanceof Error && (error.name === 'AbortError' || error.message.includes('timeout'));
+    const errorType = isTimeout ? 'timeout (30s limit)' : 'network error';
+    console.log(`Error fetching ${url} (attempt ${attempt}): ${errorType} -`, error);
     
-    // Retry on network errors
-    if (attempt < maxAttempts) {
-      console.log(`Retrying ${url} due to error (attempt ${attempt + 1}/${maxAttempts})`);
+    // Retry on network errors (but not timeouts - they're unlikely to resolve quickly)
+    if (attempt < maxAttempts && !isTimeout) {
+      console.log(`Retrying ${url} due to ${errorType} (attempt ${attempt + 1}/${maxAttempts})`);
       return await fetchPageHtml(url, attempt + 1);
     }
     
@@ -857,7 +861,46 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
 
   try {
     const url = new URL(request.url);
-    const domain = url.searchParams.get('domain');
+    const domainInput = url.searchParams.get('domain');
+    
+    // Parse domain input to separate domain and path
+    let domain: string;
+    let targetPath: string;
+    let includeSubpages: boolean;
+    
+    if (domainInput) {
+      // Remove protocol if present
+      const cleanInput = domainInput.replace(/^https?:\/\//, '');
+      const parts = cleanInput.split('/');
+      domain = parts[0];
+      
+      if (parts.length > 1 && parts[1].trim() !== '') {
+        // User provided a path (e.g., "talkai.au/pricing") - scrape only that route
+        targetPath = '/' + parts.slice(1).join('/');
+        includeSubpages = false;
+        console.log(`🎯 Detected path in domain input: ${domain}${targetPath} - single page mode`);
+      } else {
+        // User provided just domain (e.g., "talkai.au") - scrape all pages
+        targetPath = '/';
+        includeSubpages = true;
+        console.log(`🌐 Pure domain input: ${domain} - comprehensive scraping mode`);
+      }
+    } else {
+      // Fallback to legacy path parameter (for backward compatibility)
+      domain = '';
+      targetPath = url.searchParams.get('path') || '/';
+      if (targetPath && !targetPath.startsWith('/')) {
+        targetPath = '/' + targetPath;
+      }
+      includeSubpages = url.searchParams.get('includeSubpages') !== 'false';
+    }
+    
+    // Allow manual override of includeSubpages via query parameter
+    const manualSubpages = url.searchParams.get('includeSubpages');
+    if (manualSubpages !== null) {
+      includeSubpages = manualSubpages !== 'false';
+      console.log(`🔧 Manual override: includeSubpages = ${includeSubpages}`);
+    }
 
     // Validate domain parameter
     if (!domain) {
@@ -901,7 +944,8 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
 
     // Check cache first (with cache busting option)
     const bustCache = url.searchParams.get('bust') === 'true';
-    const cacheKey = `scrape:${domain}:v2`; // Updated cache key for new version
+    // Include path in cache key for route-specific caching
+    const cacheKey = targetPath === '/' ? `scrape:${domain}:v2` : `scrape:${domain}${targetPath}:v2`;
     
     let cached = null;
     if (!bustCache && env.CACHE) {
@@ -920,7 +964,8 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
       );
     }
     
-    console.log(`🚀 Fresh scraping for ${domain} (cache busted: ${bustCache})`);
+    const scrapingMode = includeSubpages ? 'comprehensive' : 'single-page';
+    console.log(`🚀 Fresh scraping for ${domain}${targetPath} (mode: ${scrapingMode}, cache busted: ${bustCache}, timeout: 30s)`);
 
     // Get domain analytics
     const trafficData = await fetchDomainTraffic(domain);
@@ -929,13 +974,14 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
       avgSession: null
     };
 
-    // Fetch homepage HTML with ethical scraping
-    const homepageResult = await fetchHomepageHtml(domain, env.CACHE);
-    if (!homepageResult) {
+    // Fetch target page HTML (homepage or specific route)
+    const targetUrl = `https://${domain}${targetPath}`;
+    const targetPageResult = await fetchTargetPageHtml(targetUrl, env.CACHE);
+    if (!targetPageResult) {
       return new Response(
         JSON.stringify({
           error: 'Failed to fetch website content',
-          message: 'Could not retrieve HTML content from the domain'
+          message: `Could not retrieve HTML content from ${targetUrl}`
         }),
         {
           status: 500,
@@ -944,12 +990,12 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
       );
     }
 
-    const homepageHtml = homepageResult.html;
-    const scrapingStrategy = homepageResult.strategy;
+    const targetPageHtml = targetPageResult.html;
+    const scrapingStrategy = targetPageResult.strategy;
 
     // DYNAMIC CONTENT ANALYSIS (following Apify guide best practices)
-    const dynamicAnalysis = analyzeDynamicContent(homepageHtml);
-    console.log(`🔍 Dynamic Content Analysis for ${domain}:`);
+    const dynamicAnalysis = analyzeDynamicContent(targetPageHtml);
+    console.log(`🔍 Dynamic Content Analysis for ${targetUrl}:`);
     console.log(`- Is Dynamic: ${dynamicAnalysis.isDynamic}`);
     console.log(`- Indicators: ${dynamicAnalysis.indicators.join(', ')}`);
     console.log(`- Recommendation: ${dynamicAnalysis.recommendation}`);
@@ -958,65 +1004,71 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
       console.log(`⚠️  WARNING: Site may require browser automation for complete content extraction`);
     }
 
-    // COMPREHENSIVE PAGE DISCOVERY STRATEGY
-    const baseUrl = `https://${domain}`;
-    console.log(`Starting comprehensive page discovery for ${domain}`);
+    // Initialize content array with target page
+    const allHtmlContent = [targetPageHtml];
     
-    // Step 1: Handle dynamic content (API endpoints, SPA routes, etc.)
-    const dynamicContent = await handleDynamicContent(domain, homepageHtml);
-    console.log(`🚀 Dynamic content handling found ${dynamicContent.additionalUrls.length} additional URLs`);
-    
-    // Step 2: Extract links from homepage
-    const homepageLinks = extractInternalLinks(homepageHtml, domain, baseUrl);
-    console.log(`Found ${homepageLinks.length} links from homepage analysis`);
-    console.log(`Sample homepage links:`, homepageLinks.slice(0, 10));
-    
-    // Step 3: Fetch sitemap URLs
-    const sitemapUrls = await fetchSitemapUrls(domain);
-    console.log(`Found ${sitemapUrls.length} URLs from sitemap analysis`);
-    console.log(`Sample sitemap links:`, sitemapUrls.slice(0, 10));
-    
-    // Step 4: Combine all discovered URLs (including dynamic content)
-    const allDiscoveredUrls = new Set([
-      ...homepageLinks, 
-      ...sitemapUrls, 
-      ...dynamicContent.additionalUrls
-    ]);
-    console.log(`📊 URL Discovery Summary:`);
-    console.log(`- Homepage links: ${homepageLinks.length}`);
-    console.log(`- Sitemap URLs: ${sitemapUrls.length}`);
-    console.log(`- Dynamic content URLs: ${dynamicContent.additionalUrls.length}`);
-    console.log(`- Total unique URLs: ${allDiscoveredUrls.size}`);
-    console.log(`🔗 All discovered URLs:`, Array.from(allDiscoveredUrls));
-    
-    // Step 4: Skip recursive discovery for now to focus on direct extraction
-    const finalUrls = Array.from(allDiscoveredUrls);
-    console.log(`Final URL count: ${finalUrls.length}`);
-    
-    // Remove homepage URL from links to avoid duplication
-    const uniqueLinks = finalUrls.filter(link => {
-      try {
-        const linkPath = new URL(link).pathname;
-        return linkPath !== '/' && linkPath !== '';
-      } catch {
-        return false;
+    if (includeSubpages) {
+      // COMPREHENSIVE PAGE DISCOVERY STRATEGY (only if includeSubpages is true)
+      const baseUrl = `https://${domain}`;
+      console.log(`Starting comprehensive page discovery for ${domain} from ${targetPath}`);
+      
+      // Step 1: Handle dynamic content (API endpoints, SPA routes, etc.)
+      const dynamicContent = await handleDynamicContent(domain, targetPageHtml);
+      console.log(`🚀 Dynamic content handling found ${dynamicContent.additionalUrls.length} additional URLs`);
+      
+      // Step 2: Extract links from target page
+      const pageLinks = extractInternalLinks(targetPageHtml, domain, targetUrl);
+      console.log(`Found ${pageLinks.length} links from target page analysis`);
+      console.log(`Sample page links:`, pageLinks.slice(0, 10));
+      
+      // Step 3: If target is homepage, also fetch sitemap URLs
+      let sitemapUrls: string[] = [];
+      if (targetPath === '/') {
+        sitemapUrls = await fetchSitemapUrls(domain);
+        console.log(`Found ${sitemapUrls.length} URLs from sitemap analysis`);
+        console.log(`Sample sitemap links:`, sitemapUrls.slice(0, 10));
       }
-    });
-    
-    console.log(`Processing ${uniqueLinks.length} unique internal pages for ${domain}`);
-    
-    // Prioritize URLs for maximum content value
-    const prioritizedUrls = prioritizeUrls(uniqueLinks, domain);
-    console.log(`Prioritized URLs for optimal content discovery`);
+      
+      // Step 4: Combine all discovered URLs (including dynamic content)
+      const allDiscoveredUrls = new Set([
+        ...pageLinks, 
+        ...sitemapUrls, 
+        ...dynamicContent.additionalUrls
+      ]);
+      console.log(`📊 URL Discovery Summary:`);
+      console.log(`- Page links: ${pageLinks.length}`);
+      console.log(`- Sitemap URLs: ${sitemapUrls.length}`);
+      console.log(`- Dynamic content URLs: ${dynamicContent.additionalUrls.length}`);
+      console.log(`- Total unique URLs: ${allDiscoveredUrls.size}`);
+      
+      // Step 5: Filter out the target page URL to avoid duplication
+      const finalUrls = Array.from(allDiscoveredUrls);
+      const uniqueLinks = finalUrls.filter(link => {
+        try {
+          const linkPath = new URL(link).pathname;
+          return linkPath !== targetPath && linkPath !== '';
+        } catch {
+          return false;
+        }
+      });
+      
+      console.log(`Processing ${uniqueLinks.length} unique internal pages for ${domain}`);
+      
+      // Prioritize URLs for maximum content value
+      const prioritizedUrls = prioritizeUrls(uniqueLinks, domain);
+      console.log(`Prioritized URLs for optimal content discovery`);
 
-    // Fetch additional pages using intelligent batching with higher limit
-    const urlsToFetch = prioritizedUrls.slice(0, 50);
-    console.log(`Attempting to fetch ${urlsToFetch.length} URLs:`, urlsToFetch);
-    
-    const additionalHtmlContent = await fetchMultiplePages(urlsToFetch);
-    
-    // Combine homepage with additional pages
-    const allHtmlContent = [homepageHtml, ...additionalHtmlContent];
+      // Fetch additional pages using intelligent batching with higher limit
+      const urlsToFetch = prioritizedUrls.slice(0, 50);
+      console.log(`Attempting to fetch ${urlsToFetch.length} URLs:`, urlsToFetch);
+      
+      const additionalHtmlContent = await fetchMultiplePages(urlsToFetch);
+      
+      // Add additional content to the array
+      allHtmlContent.push(...additionalHtmlContent);
+    } else {
+      console.log(`Single page mode: Only scraping ${targetUrl}`);
+    }
     
     console.log(`Successfully scraped ${allHtmlContent.length} pages for ${domain}`);
 
@@ -1091,6 +1143,8 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
 
     const response = {
       domain,
+      targetPath,
+      includeSubpages,
       monthlyVisits: processedData.monthlyVisits,
       avgSession: 'visitDuration' in processedData ? processedData.visitDuration : processedData.avgSession,
       cleanedHtml: finalCleanedText,
@@ -1159,6 +1213,41 @@ export async function handleSiteScraper(request: Request, env: Env): Promise<Res
       status: 200, // Still return 200 to indicate platform success
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
+  }
+}
+
+/**
+ * Fetch target page HTML (homepage or specific route)
+ */
+async function fetchTargetPageHtml(targetUrl: string, cache?: KVNamespace): Promise<{ html: string; strategy: string } | null> {
+  try {
+    // Extract domain for cache key
+    const urlObj = new URL(targetUrl);
+    const domain = urlObj.hostname.replace('www.', '');
+    const path = urlObj.pathname;
+    
+    // If it's the homepage, use the existing fetchHomepageHtml function
+    if (path === '/' || path === '') {
+      return await fetchHomepageHtml(domain, cache);
+    }
+    
+    // For specific routes, fetch directly
+    console.log(`🎯 Fetching specific route: ${targetUrl}`);
+    
+    const html = await fetchPageHtml(targetUrl);
+    if (!html) {
+      console.log(`❌ Failed to fetch content from ${targetUrl}`);
+      return null;
+    }
+    
+    return {
+      html,
+      strategy: 'direct-route-fetch'
+    };
+    
+  } catch (error) {
+    console.error(`❌ Error fetching target page ${targetUrl}:`, error);
+    return null;
   }
 }
 

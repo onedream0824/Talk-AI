@@ -2,7 +2,7 @@
  * Ethical HTML fetching service with robots.txt compliance and rate limiting
  */
 
-const FETCH_TIMEOUT = 15000; // 15 seconds
+const FETCH_TIMEOUT = 30000; // 30 seconds for robust scraping
 const MAX_CONTENT_SIZE = 2 * 1024 * 1024; // 2MB
 const DEFAULT_CRAWL_DELAY = 1000; // 1 second default delay
 
