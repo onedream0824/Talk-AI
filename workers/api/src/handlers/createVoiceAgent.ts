@@ -12,6 +12,7 @@ interface CreateVoiceAgentRequest {
   contentSource?: 'scraping' | 'file' | 'manual';
   uploadedFileName?: string;
   fallbackContent?: string;
+  creationContext?: 'onboarding' | 'dashboard'; // New parameter to distinguish creation context
 }
 
 // Main agent creation function for authenticated users
@@ -26,7 +27,8 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     userName,
     contentSource = 'scraping', // Default to scraping for backward compatibility
     uploadedFileName,
-    fallbackContent
+    fallbackContent,
+    creationContext = 'onboarding' // Default to onboarding for backward compatibility
   }: CreateVoiceAgentRequest = await request.json();
 
     console.log('Creating voice agent for authenticated user:', {
@@ -35,7 +37,10 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
       plan,
       userEmail,
       userName,
-      contentLength: scrapedContent?.length || 0
+      contentLength: scrapedContent?.length || 0,
+      scrapedContentPreview: scrapedContent ? scrapedContent.substring(0, 200) + '...' : 'null',
+      fallbackContentLength: fallbackContent?.length || 0,
+      creationContext
     });
 
     // Validate required fields
@@ -260,12 +265,90 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
 
     console.log('Generated agent ID:', agentId);
 
-    // Get content from the provided sources (scrapedContent or fallbackContent)
-    let finalScrapedContent = scrapedContent || fallbackContent || '';
+    // Content selection logic - different priorities based on creation context
+    let finalScrapedContent = '';
+    let contentFromExistingPages = false; // Track if content came from existing content_pages
 
+    if (creationContext === 'dashboard') {
+      // DASHBOARD CREATION: Prioritize fresh scraped content, fall back to content management
+      console.log('Dashboard creation: Using fresh scraped content first');
+      
+      // First try to use provided scraped content
+      if (scrapedContent && scrapedContent.length > 0) {
+        finalScrapedContent = scrapedContent;
+        console.log('Using provided content:', {
+          scrapedContentLength: scrapedContent.length,
+          fallbackContentLength: fallbackContent?.length || 0,
+          finalContentLength: finalScrapedContent.length,
+          finalContentPreview: finalScrapedContent.substring(0, 200) + '...'
+        });
+      } else if (fallbackContent && fallbackContent.length > 0) {
+        finalScrapedContent = fallbackContent;
+        console.log('Using fallback content, length:', finalScrapedContent.length);
+      } else {
+        // If no provided content, try content management system as fallback
+        try {
+          const { data: contentPages } = await supabase
+            .from('content_pages')
+            .select('title, content, path, status')
+            .eq('organization_id', organization.id)
+            .eq('status', 'active')
+            .order('is_primary', { ascending: false })
+            .order('priority', { ascending: true });
+          
+          if (contentPages && contentPages.length > 0) {
+            finalScrapedContent = contentPages
+              .map(page => `${page.title}: ${page.content}`)
+              .join('\n\n')
+              .substring(0, 3000);
+            contentFromExistingPages = true;
+            console.log('Dashboard fallback: Using content management system content, length:', finalScrapedContent.length);
+          }
+        } catch (contentError) {
+          console.warn('Failed to load content management system as fallback:', contentError);
+        }
+      }
+    } else {
+      // ONBOARDING: Keep existing logic - content management first, then scraped
+      console.log('Onboarding creation: Checking content management system first');
+      
+      try {
+        const { data: contentPages } = await supabase
+          .from('content_pages')
+          .select('title, content, path, status')
+          .eq('organization_id', organization.id)
+          .eq('status', 'active')
+          .order('is_primary', { ascending: false })
+          .order('priority', { ascending: true });
+        
+        if (contentPages && contentPages.length > 0) {
+          finalScrapedContent = contentPages
+            .map(page => `${page.title}: ${page.content}`)
+            .join('\n\n')
+            .substring(0, 3000);
+          contentFromExistingPages = true;
+          console.log('Using content management system content, length:', finalScrapedContent.length);
+        }
+      } catch (contentError) {
+        console.warn('Failed to load content from content management system:', contentError);
+      }
+
+      // If no content management content, use provided content (scraped or fallback)
+      if (!finalScrapedContent) {
+        finalScrapedContent = scrapedContent || fallbackContent || '';
+        console.log('Using provided content:', {
+          scrapedContentLength: scrapedContent?.length || 0,
+          fallbackContentLength: fallbackContent?.length || 0,
+          finalContentLength: finalScrapedContent.length,
+          finalContentPreview: finalScrapedContent ? finalScrapedContent.substring(0, 200) + '...' : 'empty'
+        });
+      }
+    }
+
+    // Last resort: fetch content if we still have nothing
     if (!finalScrapedContent) {
       try {
-          console.log('No content available, fetching from domain:', domain);
+        console.log('No content available, fetching from domain:', domain);
         const scrapeResponse = await fetch(`${env.WORKER_URL}/api/scrape?domain=${encodeURIComponent(domain)}`, {
           method: 'GET',
           headers: { 'Accept': 'application/json' }
@@ -294,6 +377,12 @@ export async function createVoiceAgent(request: Request, env: any): Promise<Resp
     const businessName = domain.replace(/\.(com|net|org|au|co\.uk)$/i, '').split('.').pop() || domain;
 
     // Prepare the comprehensive system prompt with actual content
+    console.log('Final content for system prompt:', {
+      finalScrapedContentLength: finalScrapedContent.length,
+      finalScrapedContentPreview: finalScrapedContent ? finalScrapedContent.substring(0, 300) + '...' : 'empty',
+      truncatedLength: finalScrapedContent.substring(0, 2500).length
+    });
+    
     const systemPrompt = `#Role  
 
 You are ${voiceName}, a website voice assistant for ${businessName}. Your role is to make a user's website experience as informative and unique as possible. You Tone  playful, charismatic, but concise, remaining professional and helpful.
@@ -521,8 +610,8 @@ Visitors typically want to:
     if (agentFetchError || !createdAgent) {
       console.warn('Could not fetch created agent UUID for content creation:', agentFetchError);
     } else {
-      // Create content entries if we have content
-      if (finalScrapedContent && finalScrapedContent.length > 0) {
+      // Create content entries if we have content (and it's not from existing content_pages)
+      if (finalScrapedContent && finalScrapedContent.length > 0 && !contentFromExistingPages) {
         try {
           // Always create content_pages for text content (whether from scraping, file upload, or manual entry)
             console.log(`Creating content_pages entry for ${contentSource} content...`);

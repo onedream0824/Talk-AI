@@ -5,6 +5,7 @@
 import { Env } from './types';
 import { handleDomainLookup } from './handlers/domainLookup';
 import { handleSiteScraper } from './handlers/siteScraper';
+import { handleOptimizedSiteScraper } from './handlers/siteScraper_optimized';
 import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
 import { createVoiceAgent } from './handlers/createVoiceAgent';
@@ -95,6 +96,18 @@ export default {
 		
 		if (url.pathname === '/api/scrape' && request.method === 'GET') {
 			const response = await handleSiteScraper(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// Optimized scraper endpoint for production (faster performance)
+		if (url.pathname === '/api/scrape-optimized' && request.method === 'GET') {
+			const response = await handleOptimizedSiteScraper(request, env);
 			
 			// Add CORS headers to response
 			Object.entries(corsHeaders).forEach(([key, value]) => {
