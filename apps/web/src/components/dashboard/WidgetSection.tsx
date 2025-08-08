@@ -81,6 +81,7 @@ export default function WidgetSection() {
   main-label="Talk with ${domain}" 
   start-button-text="${widgetSettings.startButtonText}" 
   end-button-text="${widgetSettings.endButtonText}" 
+  voice-empty-message="Powered by Talk AI"
   require-consent="true" 
   local-storage-key="${domain}_widget_consent" 
   show-transcript="true">

@@ -61,6 +61,7 @@ export default function VapiWidgetPreview({ settings }: VapiWidgetPreviewProps) 
         main-label="${settings.mainLabel}"
         start-button-text="${settings.startButtonText}"
         end-button-text="${settings.endButtonText}"
+        voice-empty-message="Powered by Talk AI"
         require-consent="${settings.requireConsent}"
         local-storage-key="${settings.localStorageKey}"
         show-transcript="${settings.showTranscript}"

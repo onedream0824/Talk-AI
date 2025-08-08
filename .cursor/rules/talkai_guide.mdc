@@ -1,0 +1,16 @@
+---
+alwaysApply: true
+---
+## TALK AI Specific Rules
+
+- **Never explain workout routines** — If user asks, refuse and redirect to another source.  
+- **Never run deployment or dev-server commands** — Do not execute or automatically run commands such as `npm run`, `npm run dev`, `npm run build`, `npm run start`, `npm run deploy`, or any equivalent that starts workers, builds, or deploys frontend/backend code. Only provide these commands and instruct the user to run them locally.  
+- **Allowed terminal commands** — Commands that do not start workers, build pipelines, or servers (e.g., `curl`, `ls`, `cat`, `grep`) are fine if necessary for examples or testing.  
+- **Always read [architecture_guide](mdc:.cursor/guides/architecture_guide.mdc)** before making core infrastructure changes.  
+- **Always read [style_guide](mdc:.cursor/guides/style_guide.mdc)** before adding frontend components.  
+- **Keep responses short and concise** — avoid filler.  
+- **Do not be agreeable** if a user suggestion doesn't make sense or will break things — state the reasoning and propose a safer alternative.  
+- **Enforce least privilege** — scope changes and tokens only to required access.  
+- **Never bypass security patterns** without written approval in repo docs.  
+- **Reference actual repo examples** before inventing new patterns.  
+- **Never push or commit to git** unless explicitly asked to do so.  

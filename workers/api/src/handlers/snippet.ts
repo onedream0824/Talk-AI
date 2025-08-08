@@ -187,6 +187,7 @@ function generateSnippetHTML(publicKey: string, agentConfig: VoiceAgentRecord): 
   main-label="Talk with ${companyName}" 
   start-button-text="Start" 
   end-button-text="End Call" 
+  voice-empty-message="Powered by Talk AI"
   require-consent="true" 
   local-storage-key="talkai_widget_consent" 
   show-transcript="true" 

@@ -1,0 +1,1082 @@
+---
+alwaysApply: false
+---
+## API Layer - Cloudflare Workers
+
+### Worker Configuration
+**Location**: `workers/api/wrangler.jsonc`
+
+```javascript
+{
+  name: "api",
+  main: "src/index.ts",
+  compatibility_date: "2025-06-20",
+  
+  // Bindings
+  kv_namespaces: [
+    { binding: "CACHE", id: "..." }  // Rate limiting & caching
+  ],
+  
+  durable_objects: {
+    bindings: [
+      { name: "AGENT_CONFIG", class_name: "AgentConfig" }
+    ]
+  }
+}
+```
+
+### API Endpoint Structure
+**Location**: `workers/api/src/index.ts`
+
+```typescript
+// Core API Routes
+GET  /api/lookup           → Domain validation & traffic analysis
+GET  /api/scrape           → Website content extraction
+POST /api/generate-agent   → AI agent configuration generation
+POST /api/create-voice-agent → VAPI assistant creation
+GET  /api/snippet          → Widget code generation
+GET  /api/conversations    → Call history retrieval
+POST /api/widget-analytics → Widget usage tracking
+
+// Content Management
+GET  /api/content/pages    → Content page listing
+POST /api/content/pages    → Content page creation
+PATCH /api/content/pages/:id → Content page update
+DELETE /api/content/pages/:id → Content page deletion
+
+// Payment & Billing
+GET  /api/pricing          → Plan pricing calculation
+POST /api/checkout         → Stripe checkout session
+POST /api/webhook/stripe   → Stripe event processing
+
+// Team Management
+POST /api/invitations/send → Send team invitation
+POST /api/invitations/accept → Accept invitation
+GET  /api/invitations/:token → Get invitation details
+
+// Widget Serving
+GET  /widget.js            → Dynamic widget script
+GET  /api/agent-config     → Agent configuration for widget
+```
+
+### Request/Response Flow
+```
+Client Request
+    ↓
+CORS Middleware → Rate Limiting → Auth Validation
+    ↓
+Route Handler
+    ↓
+External Service Calls / Database Operations
+    ↓
+Response Transformation
+    ↓
+Client Response
+```
+
+### CORS Configuration
+```javascript
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, DNT'
+};
+```
+
+---
+
+## Frontend Routing System
+
+### Route Architecture
+**Location**: `apps/web/src/App.tsx`
+
+```typescript
+// Route Structure
+<Router>
+  <Routes>
+    {/* Public Routes */}
+    <Route path="/" element={<LandingStep />} />
+    
+    {/* Protected Onboarding Flow */}
+    <Route path="/lookup" element={<AuthGate><LookupStep /></AuthGate>} />
+    <Route path="/voice" element={<AuthGate><VoiceDemoStep /></AuthGate>} />
+    <Route path="/pricing" element={<AuthGate><PricingStep /></AuthGate>} />
+    <Route path="/pay" element={<AuthGate><PayStep /></AuthGate>} />
+    <Route path="/snippet" element={<AuthGate><SnippetStep /></AuthGate>} />
+    
+    {/* Dashboard Routes */}
+    <Route path="/dashboard" element={<Navigate to="/dashboard/overview" />} />
+    <Route path="/dashboard/overview" element={<AuthGate><DashboardOverviewPage /></AuthGate>} />
+    <Route path="/dashboard/profile" element={<AuthGate><DashboardProfilePage /></AuthGate>} />
+    <Route path="/dashboard/voice-agent" element={<AuthGate><DashboardAgentPage /></AuthGate>} />
+    <Route path="/dashboard/widget" element={<AuthGate><DashboardWidgetPage /></AuthGate>} />
+    <Route path="/dashboard/content" element={<AuthGate><DashboardContentPage /></AuthGate>} />
+    <Route path="/dashboard/conversations" element={<AuthGate><DashboardConversationsPage /></AuthGate>} />
+    <Route path="/dashboard/team" element={<AuthGate><DashboardTeamPage /></AuthGate>} />
+    <Route path="/dashboard/settings" element={<AuthGate><DashboardSettingsPage /></AuthGate>} />
+    
+    {/* Team Invitations */}
+    <Route path="/invite/:token" element={<InvitationAcceptancePage />} />
+  </Routes>
+</Router>
+```
+
+### Route Protection Pattern
+```typescript
+<AuthGate redirectTo="/">
+  {/* Protected Component */}
+</AuthGate>
+```
+
+### Navigation Flow
+```
+Landing → OAuth → Lookup → Voice Demo → Pricing → Payment → Snippet → Dashboard
+                     ↓
+                Dashboard (for existing users)
+```
+
+---
+
+## Authentication & Authorization
+
+### Authentication Flow
+**Provider**: Supabase Auth with Google OAuth
+
+```typescript
+// Location: apps/web/src/lib/supabase.ts
+const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    autoRefreshToken: true,
+    persistSession: true,
+    detectSessionInUrl: true,
+    storage: window.localStorage,
+    flowType: 'pkce'
+  }
+});
+```
+
+### OAuth Flow
+```
+User Clicks Sign In
+    ↓
+Google OAuth Redirect
+    ↓
+Callback with Code
+    ↓
+Exchange for Session Token
+    ↓
+Store in localStorage
+    ↓
+Auth State Change Event
+    ↓
+User Profile Creation (if new)
+    ↓
+Organization Creation (if new)
+    ↓
+Route to Dashboard/Onboarding
+```
+
+### Authorization Levels
+```typescript
+// Organization Roles
+type UserRole = 'owner' | 'admin' | 'member';
+
+// Row Level Security (RLS)
+- Users can only view their own data
+- Organization members share organization data
+- Owners can manage all organization settings
+- Admins can manage team and agents
+- Members have read-only access
+```
+
+### Session Management
+```typescript
+// Session Token Flow
+Frontend Request → Bearer Token Header → API Validation → Supabase Verification → User Context
+```
+
+---
+
+## Database Architecture
+
+### Core Tables Structure
+
+```sql
+-- User & Organization Tables
+user_profiles
+├── id (UUID, FK → auth.users)
+├── email (TEXT)
+├── full_name (TEXT)
+├── current_organization_id (UUID, FK → organizations)
+└── created_at, updated_at (TIMESTAMPTZ)
+
+organizations
+├── id (UUID, PK)
+├── name (TEXT)
+├── slug (TEXT, UNIQUE)
+├── subscription_tier (ENUM: basic|pro|enterprise)
+├── stripe_customer_id (TEXT)
+├── max_members (INTEGER)
+├── max_agents (INTEGER)
+└── settings (JSONB)
+
+organization_members
+├── id (UUID, PK)
+├── organization_id (UUID, FK → organizations)
+├── user_id (UUID, FK → auth.users)
+├── role (ENUM: owner|admin|member)
+└── permissions (JSONB)
+
+-- Agent Management
+voice_agents
+├── id (UUID, PK)
+├── organization_id (UUID, FK → organizations)
+├── agent_id (TEXT, UNIQUE)  -- Internal ID
+├── vapi_assistant_id (TEXT) -- VAPI reference
+├── domain (TEXT)
+├── plan (TEXT)
+├── status (ENUM: active|error|disabled)
+├── widget_code (TEXT)
+├── scraped_content (TEXT)
+└── customization (JSONB)
+
+-- Content Management
+content_pages
+├── id (UUID, PK)
+├── organization_id (UUID, FK → organizations)
+├── title (TEXT)
+├── slug (TEXT)
+├── content (TEXT)
+├── source_type (ENUM: scraped|manual|uploaded)
+├── include_in_training (BOOLEAN)
+└── training_weight (DECIMAL)
+
+-- Call Tracking
+call_records
+├── id (UUID, PK)
+├── call_id (TEXT, UNIQUE) -- VAPI call ID
+├── agent_id (TEXT, FK → voice_agents.agent_id)
+├── user_id (UUID, FK → auth.users)
+├── status (TEXT)
+├── duration_seconds (INTEGER)
+├── cost_usd (NUMERIC)
+├── transcript (TEXT)
+└── recording_url (TEXT)
+```
+
+### Database Relationships
+```
+auth.users
+    ↓ 1:1
+user_profiles
+    ↓ N:M (via organization_members)
+organizations
+    ↓ 1:N
+voice_agents
+    ↓ 1:N
+call_records
+
+organizations
+    ↓ 1:N
+content_pages
+```
+
+### Row Level Security (RLS) Policies
+```sql
+-- Users can only access their organization's data
+CREATE POLICY "org_isolation" ON voice_agents
+  FOR ALL USING (
+    organization_id IN (
+      SELECT organization_id FROM organization_members
+      WHERE user_id = auth.uid()
+    )
+  );
+```
+
+---
+
+## State Management
+
+### Client-Side State Architecture
+
+#### Zustand Store (Onboarding)
+**Location**: `apps/web/src/store/onboardingStore.ts`
+
+```typescript
+interface OnboardingState {
+  // User Data
+  userData: UserData;
+  
+  // Navigation
+  currentStep: OnboardingStep;
+  completedSteps: OnboardingStep[];
+  
+  // Authentication
+  authenticatedUserId: string | null;
+  authenticatedUserEmail: string | null;
+  
+  // Actions
+  updateUserData: (data: Partial<UserData>) => void;
+  setStep: (step: OnboardingStep) => void;
+  clearUserData: () => void;
+}
+```
+
+#### React Context Providers
+
+```typescript
+// Authentication Context
+<AuthProvider>
+  - user: User | null
+  - session: Session | null
+  - signIn/signOut methods
+
+// Dashboard Context  
+<DashboardProvider>
+  - agents: VoiceAgent[]
+  - selectedAgent: VoiceAgent | null
+  - organization: Organization | null
+
+// Team Context
+<TeamProvider>
+  - members: TeamMember[]
+  - invitations: Invitation[]
+  - permissions: Permissions
+```
+
+### State Synchronization
+```
+Zustand Store ←→ localStorage (persistence)
+     ↓
+React Context ←→ Supabase Realtime (live updates)
+     ↓
+Component State ←→ UI Updates
+```
+
+---
+
+## External Service Integrations
+
+### VAPI AI (Voice Assistant Platform)
+```typescript
+// Integration Points
+POST https://api.vapi.ai/assistant  → Create assistant
+GET  https://api.vapi.ai/call       → Get call details
+GET  https://api.vapi.ai/call/list  → List calls
+POST https://api.vapi.ai/phone      → Phone number management
+
+// Webhook Events
+assistant-request    → Dynamic function calls
+status-update       → Call status changes
+transcript          → Real-time transcription
+recording-ready     → Recording availability
+```
+
+### Stripe (Payment Processing)
+```typescript
+// Integration Flow
+Frontend → Create Checkout Session → Stripe Hosted Page
+    ↓
+Payment Complete → Webhook → Update Subscription
+    ↓
+Enable Features → Create Agent
+
+// Webhook Events
+checkout.session.completed
+customer.subscription.created
+customer.subscription.updated
+customer.subscription.deleted
+invoice.payment_succeeded
+invoice.payment_failed
+```
+
+### SendGrid (Email Service)
+```typescript
+// Email Templates
+- Team invitations
+- Welcome emails
+- Payment confirmations
+- Agent activation
+
+// Webhook Events
+delivered
+opened
+clicked
+bounced
+unsubscribed
+```
+
+### OpenAI (Content Generation)
+```typescript
+// Usage Points
+- System prompt generation
+- Content summarization
+- FAQ extraction
+- Conversation flow design
+
+// Models
+gpt-4-turbo-preview → Complex analysis
+gpt-3.5-turbo → Quick responses
+```
+
+---
+
+## Middleware Patterns
+
+### API Middleware Stack
+```typescript
+// Location: workers/api/src/index.ts
+
+// 1. CORS Middleware
+const applyCORS = (response: Response): Response => {
+  corsHeaders.forEach((value, key) => {
+    response.headers.set(key, value);
+  });
+  return response;
+};
+
+// 2. Rate Limiting
+const checkRateLimit = async (request: Request, env: Env): Promise<boolean> => {
+  const clientId = getClientId(request);
+  return !await isRateLimited(env.CACHE, clientId);
+};
+
+// 3. Authentication
+const validateAuth = async (request: Request): Promise<User | null> => {
+  const token = request.headers.get('Authorization')?.slice(7);
+  if (!token) return null;
+  
+  const { data: { user } } = await supabase.auth.getUser(token);
+  return user;
+};
+
+// 4. Request Logging
+const logRequest = (request: Request, response: Response): void => {
+  console.log({
+    method: request.method,
+    url: request.url,
+    status: response.status,
+    timestamp: new Date().toISOString()
+  });
+};
+```
+
+### Frontend Middleware Components
+
+```tsx
+// Auth Gate Component
+const AuthGate = ({ children, redirectTo = "/" }) => {
+  const { user, isLoading } = useAuth();
+  
+  if (isLoading) return <LoadingSpinner />;
+  if (!user) return <Navigate to={redirectTo} />;
+  
+  return children;
+};
+
+// Error Boundary
+const ErrorBoundary = ({ children }) => {
+  return (
+    <ErrorBoundaryLib
+      fallback={<ErrorFallback />}
+      onError={logErrorToService}
+    >
+      {children}
+    </ErrorBoundaryLib>
+  );
+};
+```
+
+---
+
+## Data Flow Patterns
+
+### Onboarding Flow
+```
+User Input → Validation → API Call → State Update → Navigation
+     ↓           ↓           ↓           ↓            ↓
+  Domain    Rate Limit   Scraping   Zustand     Route Change
+```
+
+### Agent Creation Flow
+```
+Domain Analysis → Content Extraction → AI Processing → VAPI Creation → Database Storage
+       ↓                ↓                  ↓                ↓              ↓
+  Traffic API      Web Scraper         OpenAI          VAPI API      Supabase
+```
+
+### Real-time Updates Flow
+```
+Database Change → Supabase Realtime → WebSocket → React Context → Component Re-render
+       ↓                ↓                ↓            ↓                ↓
+  RLS Policy       Subscription      Message      State Update    UI Update
+```
+
+### Payment Processing Flow
+```
+Plan Selection → Stripe Checkout → Payment → Webhook → Database Update → Feature Enable
+       ↓              ↓              ↓         ↓            ↓                ↓
+  JWT Token     Session Create    Process   Verify    Subscription      Agent Create
+```
+
+---
+
+## Core System Dependencies
+
+### Critical Dependencies
+```yaml
+Frontend:
+  - React 19.1.0         # UI Framework
+  - Supabase JS 2.50.1   # Backend Client
+  - React Router 7.6.2   # Routing
+  - Zustand 5.0.5        # State Management
+  - Tailwind CSS 3.4.17  # Styling
+
+API Layer:
+  - Cloudflare Workers   # Edge Runtime
+  - Wrangler 3.x         # Deployment Tool
+  - TypeScript 5.8.3     # Type Safety
+
+Backend:
+  - Supabase             # BaaS Platform
+  - PostgreSQL 15        # Database
+  - PostgREST            # REST API
+
+External:
+  - VAPI AI              # Voice Platform
+  - Stripe               # Payments
+  - SendGrid             # Email
+  - OpenAI               # AI/ML
+```
+
+### Environment Variables
+```bash
+# Frontend (.env)
+VITE_SUPABASE_URL
+VITE_SUPABASE_ANON_KEY
+VITE_WORKER_URL
+
+# API Worker (wrangler.toml secrets)
+VAPI_PROD_KEY
+STRIPE_SECRET_KEY
+SUPABASE_SERVICE_KEY
+OPENAI_API_KEY
+SENDGRID_API_KEY
+JWT_SECRET
+HMAC_SECRET
+```
+
+---
+
+## Critical Path Analysis
+
+### System Boot Sequence
+```
+1. Frontend Load
+   ├── React App Initialize
+   ├── Supabase Client Setup
+   └── Auth State Check
+   
+2. Authentication
+   ├── Session Restore
+   ├── User Profile Load
+   └── Organization Context
+   
+3. Data Loading
+   ├── Agent List Fetch
+   ├── Content Pages Load
+   └── Analytics Initialize
+   
+4. Widget Activation
+   ├── Script Injection
+   ├── Config Fetch
+   └── VAPI Connection
+```
+
+### Performance Critical Paths
+```
+User Action → API Response: < 200ms (p50)
+Database Query → Result: < 100ms (p50)
+Widget Load → Interactive: < 1s
+Payment Flow → Confirmation: < 3s
+Agent Creation → Active: < 10s
+```
+
+### Failure Points & Mitigations
+```yaml
+API Worker Down:
+  - Mitigation: Cloudflare auto-failover
+  - Fallback: Cached responses
+
+Database Unavailable:
+  - Mitigation: Supabase HA setup
+  - Fallback: Read-only mode
+
+VAPI Service Down:
+  - Mitigation: Queue for retry
+  - Fallback: Status message to user
+
+Payment Failure:
+  - Mitigation: Stripe retry logic
+  - Fallback: Manual payment link
+```
+
+---
+
+## Deployment Architecture
+
+### Infrastructure Layout
+```
+┌─────────────────────────────────────────┐
+│          Cloudflare Network             │
+│  ┌────────────────────────────────┐     │
+│  │   Workers (Global Edge)        │     │
+│  │   - API endpoints              │     │
+│  │   - Widget serving             │     │
+│  │   - Rate limiting              │     │
+│  └────────────────────────────────┘     │
+│  ┌────────────────────────────────┐     │
+│  │   KV Store (Distributed)       │     │
+│  │   - Cache layer                │     │
+│  │   - Rate limit data            │     │
+│  └────────────────────────────────┘     │
+│  ┌────────────────────────────────┐     │
+│  │   Durable Objects              │     │
+│  │   - Agent configurations       │     │
+│  │   - Stateful operations        │     │
+│  └────────────────────────────────┘     │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│          Supabase Cloud                 │
+│  ┌────────────────────────────────┐     │
+│  │   PostgreSQL Database          │     │
+│  │   - User data                  │     │
+│  │   - Agent configs              │     │
+│  │   - Call records               │     │
+│  └────────────────────────────────┘     │
+│  ┌────────────────────────────────┐     │
+│  │   Auth Service                 │     │
+│  │   - OAuth providers            │     │
+│  │   - Session management         │     │
+│  └────────────────────────────────┘     │
+│  ┌────────────────────────────────┐     │
+│  │   Realtime Service             │     │
+│  │   - WebSocket connections      │     │
+│  │   - Live subscriptions         │     │
+│  └────────────────────────────────┘     │
+└─────────────────────────────────────────┘
+
+┌─────────────────────────────────────────┐
+│         Frontend Hosting                │
+│  ┌────────────────────────────────┐     │
+│  │   Vercel / Netlify             │     │
+│  │   - React SPA                  │     │
+│  │   - Static assets              │     │
+│  │   - Edge functions             │     │
+│  └────────────────────────────────┘     │
+└─────────────────────────────────────────┘
+```
+
+### Deployment Pipeline
+```bash
+# Frontend Deployment
+npm run build → Vercel/Netlify → CDN Distribution
+
+# API Deployment  
+wrangler deploy → Cloudflare Workers → Global Edge
+
+# Database Migrations
+supabase migration:up → PostgreSQL → RLS Policies
+
+# Environment Sync
+.env.production → CI/CD → Platform Secrets
+```
+
+### Monitoring & Observability
+```yaml
+Metrics:
+  - API response times
+  - Database query performance
+  - Widget load times
+  - Error rates
+  - User conversion funnel
+
+Logging:
+  - Cloudflare Workers Logs
+  - Supabase Query Logs
+  - Frontend Error Tracking
+  - Payment Event Logs
+
+Alerts:
+  - API downtime > 1 minute
+  - Database connection failures
+  - Payment webhook failures
+  - High error rates (>1%)
+```
+
+---
+
+## Architecture Decision Records (ADRs)
+
+### ADR-001: Edge-First API Architecture
+**Decision**: Use Cloudflare Workers for API layer
+**Rationale**: 
+- Global distribution reduces latency
+- Automatic scaling without server management
+- Built-in DDoS protection
+- Cost-effective for API workloads
+
+### ADR-002: Supabase as Backend-as-a-Service
+**Decision**: Use Supabase for database, auth, and realtime
+**Rationale**:
+- Integrated auth with social providers
+- Built-in RLS for security
+- Realtime subscriptions out-of-box
+- PostgreSQL flexibility
+
+### ADR-003: Multi-Tenant via Organizations
+**Decision**: Implement organization-based multi-tenancy
+**Rationale**:
+- Clear data isolation boundaries
+- Flexible team management
+- Scalable permission model
+- Enterprise-ready architecture
+
+### ADR-004: React with TypeScript
+**Decision**: Use React 19 with TypeScript
+**Rationale**:
+- Type safety across stack
+- Modern React features (Suspense, Transitions)
+- Large ecosystem
+- Developer productivity
+
+### ADR-005: Webhook-Based Integrations
+**Decision**: Use webhooks for external service events
+**Rationale**:
+- Decoupled architecture
+- Reliable event delivery
+- Async processing capability
+- Standard integration pattern
+
+---
+
+## System Constraints & Limitations
+
+### Technical Constraints
+```yaml
+Cloudflare Workers:
+  - 10ms CPU time limit (free)
+  - 128MB memory limit
+  - 1MB request/response size
+  - 50 subrequests per request
+
+Supabase:
+  - 500MB database (free tier)
+  - 2GB bandwidth (free tier)
+  - 50,000 auth users (free tier)
+  - Connection pooling limits
+
+Frontend:
+  - Browser localStorage: 5-10MB
+  - WebSocket connections: ~255 per domain
+  - Service Worker cache: varies by browser
+```
+
+### Business Constraints
+```yaml
+VAPI:
+  - Rate limits per API key
+  - Concurrent call limitations
+  - Monthly minute allocations
+
+Stripe:
+  - PCI compliance requirements
+  - Regional availability
+  - Transaction fees
+
+SendGrid:
+  - Daily email limits
+  - Reputation management
+  - Template restrictions
+```
+
+---
+
+## Security Architecture
+
+### Security Layers
+```
+1. Network Security
+   - Cloudflare DDoS protection
+   - Rate limiting per client
+   - CORS policy enforcement
+
+2. Authentication
+   - OAuth 2.0 with PKCE
+   - JWT token validation
+   - Session management
+
+3. Authorization  
+   - Row Level Security (RLS)
+   - Organization isolation
+   - Role-based permissions
+
+4. Data Security
+   - Encryption at rest (Supabase)
+   - TLS for all connections
+   - Sensitive data in secrets
+
+5. API Security
+   - HMAC request signing
+   - API key validation
+   - Input sanitization
+```
+
+### Security Best Practices
+```typescript
+// Never expose sensitive keys
+const SAFE_ENV = {
+  VITE_SUPABASE_URL, // Public
+  VITE_SUPABASE_ANON_KEY, // Public
+  // NEVER: SERVICE_KEY, API_KEYS
+};
+
+// Always validate input
+const validateInput = (input: unknown): ValidatedType => {
+  // Schema validation
+  // Sanitization
+  // Type checking
+};
+
+// Use RLS for data access
+-- PostgreSQL RLS Policy
+CREATE POLICY "isolate_by_org" ON table_name
+  USING (org_id = current_user_org());
+```
+
+---
+
+## Maintenance & Operations
+
+### Health Checks
+```typescript
+// API Health Endpoint
+GET /health → {
+  status: "healthy",
+  version: "1.0.0",
+  services: {
+    database: "connected",
+    vapi: "operational",
+    stripe: "operational"
+  }
+}
+```
+
+### Backup & Recovery
+```yaml
+Database:
+  - Daily automated backups (Supabase)
+  - Point-in-time recovery (7 days)
+  - Cross-region replication
+
+Code:
+  - Git version control
+  - CI/CD rollback capability
+  - Infrastructure as code
+
+Secrets:
+  - Encrypted secret storage
+  - Regular rotation schedule
+  - Audit logging
+```
+
+### Scaling Considerations
+```yaml
+Horizontal Scaling:
+  - Workers auto-scale globally
+  - Database read replicas
+  - CDN for static assets
+
+Vertical Scaling:
+  - Upgrade Supabase tier
+  - Increase Worker limits
+  - Enhanced caching strategy
+
+Performance Optimization:
+  - Edge caching (KV Store)
+  - Database indexing
+  - Query optimization
+  - Asset minification
+```
+
+---
+
+## Migration Strategies
+
+### Database Migrations
+```bash
+# Create migration
+supabase migration new <description>
+
+# Apply migration
+supabase migration up
+
+# Rollback
+supabase migration repair --status reverted
+```
+
+### API Versioning
+```typescript
+// Version in URL
+/api/v1/endpoint
+/api/v2/endpoint
+
+// Version in header
+X-API-Version: 2
+
+// Deprecation notice
+X-Deprecated: true
+X-Sunset-Date: 2024-12-31
+```
+
+### Feature Flags
+```typescript
+// Organization-level features
+if (organization.features?.includes('advanced_analytics')) {
+  // Enable feature
+}
+
+// User-level features
+if (user.beta_features?.includes('new_dashboard')) {
+  // Show beta UI
+}
+```
+
+---
+
+## Troubleshooting Guide
+
+### Common Issues & Solutions
+
+#### Authentication Issues
+```yaml
+Problem: User can't sign in
+Solutions:
+  - Check OAuth provider status
+  - Verify redirect URLs
+  - Clear localStorage
+  - Check session expiry
+
+Problem: Token validation fails
+Solutions:
+  - Verify JWT secret
+  - Check token expiry
+  - Validate issuer/audience
+  - Check clock skew
+```
+
+#### API Issues
+```yaml
+Problem: 429 Rate Limit
+Solutions:
+  - Check rate limit key
+  - Implement exponential backoff
+  - Use caching layer
+  - Upgrade tier if needed
+
+Problem: CORS errors
+Solutions:
+  - Verify allowed origins
+  - Check preflight handling
+  - Validate headers
+  - Check method allowlist
+```
+
+#### Database Issues
+```yaml
+Problem: RLS policy blocks access
+Solutions:
+  - Check user organization
+  - Verify role permissions
+  - Review policy conditions
+  - Check auth token
+
+Problem: Connection pool exhausted
+Solutions:
+  - Implement connection pooling
+  - Reduce connection lifetime
+  - Use prepared statements
+  - Scale database tier
+```
+
+---
+
+## Appendix
+
+### Important File Locations
+```
+/apps/web/src/
+  ├── App.tsx                 # Main routing
+  ├── lib/supabase.ts        # Database client
+  ├── store/onboardingStore.ts # State management
+  └── components/
+      ├── AuthProvider.tsx    # Auth context
+      └── Dashboard.tsx       # Dashboard shell
+
+/workers/api/src/
+  ├── index.ts               # API routes
+  ├── types.ts               # TypeScript types
+  └── handlers/              # Route handlers
+      
+/supabase/
+  ├── migrations/            # Database schema
+  └── functions/             # Edge functions
+
+Configuration Files:
+  ├── wrangler.jsonc         # Worker config
+  ├── .env                   # Environment vars
+  └── package.json           # Dependencies
+```
+
+### Key Metrics to Monitor
+```yaml
+Business Metrics:
+  - User signups/day
+  - Agent creations/day
+  - API calls/minute
+  - Widget loads/day
+  - Conversion rate
+
+Technical Metrics:
+  - API latency (p50, p95, p99)
+  - Database query time
+  - Error rate by endpoint
+  - Cache hit ratio
+  - Worker CPU usage
+
+Cost Metrics:
+  - Cloudflare Workers invocations
+  - Supabase bandwidth usage
+  - VAPI minutes consumed
+  - SendGrid emails sent
+  - OpenAI tokens used
+```
+
+### Emergency Contacts
+```yaml
+Services:
+  - Cloudflare Support: dashboard.cloudflare.com
+  - Supabase Support: supabase.com/support
+  - Stripe Support: dashboard.stripe.com
+  - VAPI Support: vapi.ai/support
+
+Internal:
+  - On-call Engineer: [Rotation Schedule]
+  - Platform Lead: [Contact]
+  - Database Admin: [Contact]
+```
+
+---
+
+*This architecture guide is a living document and should be updated whenever core system changes are implemented.*

@@ -67,6 +67,7 @@ ${userData.widgetCode}
   main-label="Talk with ${userData.domain}"
   start-button-text="Start"
   end-button-text="End Call"
+  voice-empty-message="Powered by Talk AI"
   require-consent="true"
   local-storage-key="${userData.domain}_widget_consent"
   show-transcript="true">
