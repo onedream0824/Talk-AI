@@ -144,79 +144,46 @@ ${userData.widgetCode}
         )}
 
         {/* Code Snippet Card */}
-        <div className={`bg-white rounded-2xl border border-gray-200 shadow-lg overflow-hidden mb-8 ${isCreatingAgent ? 'opacity-60 pointer-events-none' : ''}`}>
-          <div className="bg-gradient-to-r from-purple-600 to-indigo-600 px-6 py-4">
-            <h2 className="text-lg font-semibold text-white">
-              {isCreatingAgent ? 'Generating Installation Code...' : 'Installation Code'}
-            </h2>
-            <p className="text-purple-100 text-sm">
-              {isCreatingAgent ? 'Your code will appear here shortly' : 'Add this to your website\'s HTML'}
-            </p>
-          </div>
-          
-          <div className="p-6">
-            <div className="relative">
-              <pre className="bg-gray-900 text-gray-100 p-6 rounded-lg overflow-auto text-sm font-mono leading-relaxed">
-                <code>{snippet}</code>
-              </pre>
+        <div className={`bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden mb-8 ${isCreatingAgent ? 'opacity-60 pointer-events-none' : ''}`}>
+          <div className="bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-3">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  {isCreatingAgent ? 'Generating Installation Code...' : 'Installation Code'}
+                </h2>
+                <p className="text-purple-100 text-xs">
+                  {isCreatingAgent ? 'Your code will appear here shortly' : 'Add this to your website now or customize first in dashboard'}
+                </p>
+              </div>
               <button
                 onClick={copyToClipboard}
-                className={`absolute top-4 right-4 px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+                className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-200 ${
                   copied 
                     ? 'bg-green-500 text-white' 
-                    : 'bg-white text-gray-700 border border-gray-300 hover:bg-gray-50'
+                    : 'bg-white/20 text-white hover:bg-white/30'
                 }`}
               >
                 {copied ? (
-                  <span className="flex items-center gap-2">
-                    <CheckCircle size={16} />
+                  <span className="flex items-center gap-1.5">
+                    <CheckCircle size={14} />
                     Copied!
                   </span>
                 ) : (
-                  <span className="flex items-center gap-2">
-                    <Copy size={16} />
+                  <span className="flex items-center gap-1.5">
+                    <Copy size={14} />
                     Copy
                   </span>
                 )}
               </button>
             </div>
           </div>
-        </div>
-
-        {/* Configuration Summary (if available) */}
-        {(userData.domain || userData.voicePreference || userData.selectedPlan) && (
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-lg p-6 mb-8">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-8 h-8 bg-green-100 rounded-full flex items-center justify-center">
-                <CheckCircle className="w-5 h-5 text-green-600" />
-              </div>
-              <h3 className="text-lg font-semibold text-gray-900">
-                Assistant Configuration
-              </h3>
-            </div>
-            
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 text-sm">
-              {userData.domain && (
-                <div>
-                  <p className="text-gray-500 font-medium mb-1">Domain:</p>
-                  <p className="text-gray-900">{userData.domain}</p>
-                </div>
-              )}
-              {userData.voicePreference && (
-                <div>
-                  <p className="text-gray-500 font-medium mb-1">Voice:</p>
-                  <p className="text-gray-900 capitalize">{userData.voicePreference}</p>
-                </div>
-              )}
-              {userData.selectedPlan && (
-                <div>
-                  <p className="text-gray-500 font-medium mb-1">Plan:</p>
-                  <p className="text-gray-900 capitalize">{userData.selectedPlan}</p>
-                </div>
-              )}
-            </div>
+          
+          <div className="p-4">
+            <pre className="bg-gray-900 text-gray-100 p-4 rounded-lg overflow-auto text-xs font-mono leading-relaxed max-h-64">
+              <code>{snippet}</code>
+            </pre>
           </div>
-        )}
+        </div>
 
         {/* Back button */}
         <button
@@ -226,17 +193,94 @@ ${userData.widgetCode}
           ←
         </button>
 
-        {/* Dashboard Button */}
-        <div className="text-center">
-          <button 
-            onClick={handleGoToDashboard}
-            className="button-gradient px-8 py-4 text-lg font-semibold rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200"
-          >
-            {user ? 'Go to Dashboard' : '🚀 Sign Up & Go to Dashboard'}
-          </button>
-          <p className="text-gray-500 text-sm mt-3">
-            Customize your assistant, view analytics, and manage settings
-          </p>
+        {/* Next Steps Section - Two Column Layout */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          
+          {/* Left: Configuration Summary + Customization Info */}
+          <div className="space-y-6">
+            {/* Configuration Summary (if available) */}
+            {(userData.domain || userData.voicePreference || userData.selectedPlan) && (
+              <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="w-6 h-6 bg-green-100 rounded-full flex items-center justify-center">
+                    <CheckCircle className="w-4 h-4 text-green-600" />
+                  </div>
+                  <h3 className="text-lg font-semibold text-gray-900">
+                    Assistant Configuration
+                  </h3>
+                </div>
+                
+                <div className="space-y-3 text-sm">
+                  {userData.domain && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500 font-medium">Domain:</span>
+                      <span className="text-gray-900">{userData.domain}</span>
+                    </div>
+                  )}
+                  {userData.voicePreference && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500 font-medium">Voice:</span>
+                      <span className="text-gray-900 capitalize">{userData.voicePreference}</span>
+                    </div>
+                  )}
+                  {userData.selectedPlan && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500 font-medium">Plan:</span>
+                      <span className="text-gray-900 capitalize">{userData.selectedPlan}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Customization Info */}
+            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-xl p-6">
+              <div className="flex items-start gap-3">
+                <div className="w-8 h-8 bg-blue-100 rounded-full flex items-center justify-center flex-shrink-0">
+                  <svg className="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 21a4 4 0 01-4-4V5a3 3 0 016 0v4a4 4 0 01-4 4zM21 12a9 9 0 01-9 9m9-9a9 9 0 01-9-9m9 9h1.5a1.5 1.5 0 001.5-1.5v-1.5M21 12V9a3 3 0 00-3-3h-6l3 3m0-3l-3 3" />
+                  </svg>
+                </div>
+                <div>
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2">
+                    Customize in Dashboard
+                  </h3>
+                  <p className="text-gray-600 text-sm mb-3">
+                    Before installing, customize your widget:
+                  </p>
+                  <ul className="text-xs text-gray-600 space-y-1">
+                    <li>• Button text & welcome message</li>
+                    <li>• Colors, theme & position</li>
+                    <li>• Size & styling options</li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Primary Actions */}
+          <div className="flex flex-col justify-center space-y-6">
+            <div className="text-center">
+              <div className="text-4xl mb-4">🚀</div>
+              <h3 className="text-xl font-semibold text-gray-900 mb-2">
+                Ready to Launch?
+              </h3>
+              <p className="text-gray-600 text-sm mb-6">
+                Access your dashboard to customize and monitor your AI assistant, then install your widget code.
+              </p>
+              
+              <button 
+                onClick={handleGoToDashboard}
+                className="button-gradient w-full px-6 py-4 text-lg font-semibold rounded-xl shadow-lg hover:shadow-xl transform hover:-translate-y-0.5 transition-all duration-200 mb-4"
+              >
+                {user ? 'Go to Dashboard' : '🎯 Sign Up & Go to Dashboard'}
+              </button>
+              
+              <p className="text-gray-500 text-xs">
+                Manage settings • View analytics • Customize widget
+              </p>
+            </div>
+          </div>
         </div>
       </div>
     </div>
