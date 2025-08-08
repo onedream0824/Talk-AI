@@ -2,23 +2,17 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Globe, 
-  Volume2, 
   Palette,
   Plus,
   Settings,
   ExternalLink,
-  Crown,
   AlertCircle,
-  Users,
-  Calendar,
-  Activity,
   Bot
 } from 'lucide-react';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useAgentSettings } from '../../hooks/useDashboardHooks';
 import { useAuth } from '../AuthProvider';
-import { supabase } from '../../lib/supabase';
-import type { AgentSettings } from '../../types/dashboard';
+
 
 export default function AgentSection() {
   const navigate = useNavigate();
@@ -36,8 +30,6 @@ export default function AgentSection() {
   
   // Get agent settings hooks for the selected agent
   const {
-    speechRate,
-    setSpeechRate,
     language,
     setLanguage,
     isSaving,
@@ -47,6 +39,8 @@ export default function AgentSection() {
     canEditSettings,
     canViewSettings
   } = useAgentSettings();
+
+
 
   // Loading state
   if (isLoading) {
@@ -117,8 +111,9 @@ export default function AgentSection() {
     );
   }
 
-  return (
+    return (
     <div className="space-y-6">
+      
       {/* Header with Agent Info */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
@@ -203,12 +198,15 @@ export default function AgentSection() {
             <select 
                 value={selectedAgent.voicePreference}
               disabled={!canEditSettings}
-                onChange={(e) => updateSetting('voicePreference', e.target.value)}
+                onChange={(e) => {
+                  console.log('Voice preference changing to:', e.target.value);
+                  updateSetting('voicePreference', e.target.value);
+                }}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
               >
-                <option value="Emma">Emma (Professional Female)</option>
-                <option value="James">James (Professional Male)</option>
-                <option value="Sarah">Sarah (Friendly Female)</option>
+                <option value="emma">Emma (Professional Female)</option>
+                <option value="james">James (Professional Male)</option>
+                <option value="sarah">Sarah (Friendly Female)</option>
             </select>
             </div>
 
@@ -246,24 +244,7 @@ export default function AgentSection() {
               </div>
             )}
 
-            {/* Speech Rate */}
-            {speechRate && (
-              <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  Speech Rate
-                </label>
-                <select
-                  value={speechRate}
-                  disabled={!canEditSettings}
-                  onChange={(e) => setSpeechRate(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
-                >
-                  <option value="slow">Slow</option>
-                  <option value="normal">Normal</option>
-                  <option value="fast">Fast</option>
-                </select>
-          </div>
-            )}
+
           
             {/* Language */}
             {language && (
@@ -278,10 +259,10 @@ export default function AgentSection() {
                   className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 disabled:bg-gray-50 disabled:dark:bg-gray-800"
                 >
                   <option value="en">English</option>
-                  <option value="es">Spanish</option>
-                  <option value="fr">French</option>
-                  <option value="de">German</option>
-                  <option value="it">Italian</option>
+                  <option value="es" disabled>Spanish (Coming Soon)</option>
+                  <option value="fr" disabled>French (Coming Soon)</option>
+                  <option value="de" disabled>German (Coming Soon)</option>
+                  <option value="it" disabled>Italian (Coming Soon)</option>
             </select>
           </div>
             )}
@@ -312,48 +293,7 @@ export default function AgentSection() {
         )}
       </div>
 
-      {/* Agent Analytics */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-        <div className="flex items-center mb-6">
-          <Activity className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Agent Analytics</h3>
-        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-            <div className="flex items-center">
-              <Users className="w-5 h-5 text-blue-600 dark:text-blue-400 mr-2" />
-              <span className="text-sm text-gray-600 dark:text-gray-400">Total Conversations</span>
-            </div>
-            <p className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mt-1">--</p>
-          </div>
-          
-          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-            <div className="flex items-center">
-              <Calendar className="w-5 h-5 text-green-600 dark:text-green-400 mr-2" />
-              <span className="text-sm text-gray-600 dark:text-gray-400">This Month</span>
-            </div>
-            <p className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mt-1">--</p>
-          </div>
-          
-          <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-            <div className="flex items-center">
-              <Activity className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-              <span className="text-sm text-gray-600 dark:text-gray-400">Avg Duration</span>
-            </div>
-            <p className="text-2xl font-semibold text-gray-900 dark:text-gray-100 mt-1">--</p>
-          </div>
-        </div>
-
-        <div className="mt-4 text-center">
-          <button
-            onClick={() => navigate('/dashboard/conversations')}
-            className="text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 text-sm font-medium"
-          >
-            View Detailed Analytics →
-          </button>
-        </div>
-      </div>
 
       {/* Quick Actions */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
@@ -541,9 +481,9 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
                 onChange={(e) => setFormData({ ...formData, voicePreference: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
               >
-                <option value="Emma">Emma (Professional Female)</option>
-                <option value="James">James (Professional Male)</option>
-                <option value="Sarah">Sarah (Friendly Female)</option>
+                <option value="emma">Emma (Professional Female)</option>
+                <option value="james">James (Professional Male)</option>
+                <option value="sarah">Sarah (Friendly Female)</option>
               </select>
             </div>
 

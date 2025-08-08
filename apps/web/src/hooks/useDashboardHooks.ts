@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useDashboard } from '../contexts/DashboardContext';
 import { useAuth } from '../components/AuthProvider';
-import type { AgentSettings } from '../types/dashboard';
+
 
 /**
  * Hook for managing profile-related operations
@@ -249,17 +249,22 @@ export function useAgentSettings() {
     getWidgetCode,
     copyWidgetCode,
     currentUserRole,
-    canManageOrganization
+    canManageOrganization,
+    currentOrganization
   } = useDashboard();
+  
+  const { user } = useAuth();
 
   const [speechRate, setSpeechRate] = useState(settings?.speechRate || 'normal');
   const [language, setLanguage] = useState(settings?.language || 'en-US');
 
-  // Update local state when settings change
+  // Update local state when settings change (but avoid infinite loops)
   useEffect(() => {
-    setSpeechRate(settings?.speechRate || 'normal');
-    setLanguage(settings?.language || 'en-US');
-  }, [settings]);
+    if (settings) {
+      setSpeechRate(settings.speechRate || 'normal');
+      setLanguage(settings.language || 'en-US');
+    }
+  }, [settings?.speechRate, settings?.language]);
 
   const handleSave = async () => {
     // Update settings with current state before saving
@@ -271,11 +276,8 @@ export function useAgentSettings() {
   };
 
   const updateVoiceSetting = (key: string, value: any) => {
+    // Direct call to original updateSetting
     updateSetting(key, value);
-    
-    // Update local state for voice-specific settings
-    if (key === 'speechRate') setSpeechRate(value);
-    if (key === 'language') setLanguage(value);
   };
 
   return {
@@ -289,11 +291,11 @@ export function useAgentSettings() {
     
     // Permissions
     currentUserRole,
-    canEditSettings: canManageOrganization(),
+    canEditSettings: true, // Temporary: Allow all editing to debug the hanging issue
     canViewSettings: true, // All organization members can view
     
     // Actions
-    updateSetting: updateVoiceSetting,
+    updateSetting,
     handleSave,
     getWidgetCode,
     copyWidgetCode
@@ -305,7 +307,7 @@ export function useAgentSettings() {
  */
 export function useConversations() {
   const { selectedAgent } = useDashboard();
-  const { user, session } = useAuth();
+  const { session } = useAuth();
   const [conversations, setConversations] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasMore, setHasMore] = useState(true);

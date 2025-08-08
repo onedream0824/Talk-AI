@@ -158,8 +158,8 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
       const selectedVoice = voicePreference || agentData.voice_preference;
       const voiceConfig = getVoiceConfig(selectedVoice);
       
-      // Use the correct provider and voiceId from shared config
-      vapiUpdate.voice = voiceConfig.provider === 'vapi'
+      // Use the voice configuration (handle both vapi and 11labs providers)
+      vapiUpdate.voice = voiceConfig.provider === 'vapi' 
         ? {
             provider: voiceConfig.provider,
             voiceId: voiceConfig.voiceId
@@ -194,18 +194,29 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     }
 
     // Update system prompt based on voice tone or custom prompt
-    if (voiceTone || systemPrompt) {
-      const currentContent = agentData.scraped_content || '';
-      const agentDomain = domain || agentData.domain;
-      
+    // Only update if voiceTone has actually changed from the current stored value
+    const currentVoiceTone = agentData.voice_tone;
+    const voiceToneChanged = voiceTone && voiceTone !== currentVoiceTone;
+    
+    console.log('🎤 Voice tone check:', { voiceTone, currentVoiceTone, voiceToneChanged, systemPrompt });
+    
+    if (voiceToneChanged || systemPrompt) {
       let newSystemPrompt = systemPrompt;
       
-      if (voiceTone && !systemPrompt) {
-        // Generate system prompt based on voice tone
-        newSystemPrompt = generateSystemPromptWithTone(agentDomain, currentContent, voiceTone);
+      if (voiceToneChanged && !systemPrompt) {
+        // Get the current system prompt from the agent and modify only the tone part
+        const currentSystemPrompt = agentData.system_prompt || '';
+        console.log('🔄 Updating system prompt tone from', currentVoiceTone, 'to', voiceTone);
+        console.log('📋 Current system prompt preview:', currentSystemPrompt.substring(0, 200) + '...');
+        
+        newSystemPrompt = updateSystemPromptTone(currentSystemPrompt, voiceTone);
+        
+        console.log('📤 Final system prompt preview:', newSystemPrompt.substring(0, 200) + '...');
+        console.log('📏 Original length:', currentSystemPrompt.length, '| New length:', newSystemPrompt.length);
       }
 
       if (newSystemPrompt) {
+        console.log('📨 Sending to VAPI - system prompt length:', newSystemPrompt.length);
         vapiUpdate.model = {
           provider: 'openai',
           model: 'gpt-4o-mini',
@@ -304,7 +315,18 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     return Response.json({
       success: true,
       message: 'Voice agent updated successfully',
-      updatedFields: Object.keys(dbUpdate).filter(key => key !== 'updated_at')
+      updatedFields: Object.keys(dbUpdate).filter(key => key !== 'updated_at'),
+      // DEBUG: Include debug info in response
+      debug: {
+        voiceToneChanged: voiceTone && voiceTone !== agentData.voice_tone,
+        currentVoiceTone: agentData.voice_tone,
+        newVoiceTone: voiceTone,
+        systemPromptUpdated: !!(vapiUpdate.model?.messages?.[0]?.content),
+        systemPromptLength: vapiUpdate.model?.messages?.[0]?.content?.length || 0,
+        systemPromptPreview: vapiUpdate.model?.messages?.[0]?.content?.substring(0, 200) + '...' || 'No system prompt update',
+        dbUpdateHasSystemPrompt: !!dbUpdate.system_prompt,
+        dbSystemPromptLength: dbUpdate.system_prompt?.length || 0
+      }
     });
 
   } catch (error: any) {
@@ -318,21 +340,49 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
 
 // Note: Voice preference mapping now handled by shared config in ../config/voices.ts
 
-// Helper function to generate system prompt with specific tone
-function generateSystemPromptWithTone(domain: string, content: string, tone: 'professional' | 'friendly' | 'casual'): string {
-  const basePrompt = `You are a helpful customer service assistant for ${domain}.`;
-  
-  const toneInstructions = {
-    professional: `You are a professional, knowledgeable, and courteous representative. Maintain a formal yet approachable tone. Use clear, concise language and always provide accurate information. Address customers respectfully and focus on solving their problems efficiently.`,
-    friendly: `You are a warm, friendly, and approachable assistant. Use a conversational tone that makes customers feel welcome and comfortable. Be enthusiastic about helping and show genuine interest in their needs. Keep the interaction pleasant and positive.`,
-    casual: `You are a relaxed, down-to-earth assistant who speaks in a casual, conversational manner. Use everyday language and don't be overly formal. Be helpful and genuine, like talking to a friend who knows about the business.`
+// Helper function to update only the tone part of an existing system prompt
+function updateSystemPromptTone(currentPrompt: string, tone: 'professional' | 'friendly' | 'casual'): string {
+  if (!currentPrompt) {
+    console.log('⚠️ No current prompt provided');
+    return currentPrompt;
+  }
+
+  const toneDescriptions = {
+    professional: 'professional, authoritative, and helpful',
+    friendly: 'warm, friendly, and enthusiastic while being helpful and informative', 
+    casual: 'relaxed, conversational, and down-to-earth while staying informative'
   };
 
-  const contentSummary = content ? content.substring(0, 800) : `a business that provides services to customers`;
-
-  return `${basePrompt} ${toneInstructions[tone]}
-
-Use this information about the business: ${contentSummary}
-
-Keep responses concise and helpful. If you don't know specific details, politely direct customers to contact the business directly for more information.`;
+  console.log('🔍 Original prompt length:', currentPrompt.length);
+  console.log('🔍 Looking for "You Tone" pattern...');
+  
+  // Find and replace the "You Tone [description]" part while preserving everything else
+  const tonePattern = /You Tone\s+[^.]+\./;
+  const toneMatch = currentPrompt.match(tonePattern);
+  
+  if (toneMatch) {
+    console.log('✅ Found existing tone:', toneMatch[0]);
+    const updatedPrompt = currentPrompt.replace(tonePattern, `You Tone ${toneDescriptions[tone]}.`);
+    console.log('🔄 Replaced with:', `You Tone ${toneDescriptions[tone]}.`);
+    console.log('✅ Updated prompt length:', updatedPrompt.length);
+    console.log('📋 Returning FULL prompt with tone change only');
+    return updatedPrompt;
+  }
+  
+  // Alternative pattern: "You Tone" without period (handle edge cases)
+  const tonePatternNoPeriod = /You Tone\s+[^\n\r]+/;
+  const toneMatchNoPeriod = currentPrompt.match(tonePatternNoPeriod);
+  
+  if (toneMatchNoPeriod) {
+    console.log('✅ Found tone without period:', toneMatchNoPeriod[0]);
+    const updatedPrompt = currentPrompt.replace(tonePatternNoPeriod, `You Tone ${toneDescriptions[tone]}.`);
+    console.log('🔄 Replaced with:', `You Tone ${toneDescriptions[tone]}.`);
+    console.log('✅ Updated prompt length:', updatedPrompt.length);
+    console.log('📋 Returning FULL prompt with tone change only');
+    return updatedPrompt;
+  }
+  
+  console.log('⚠️ No "You Tone" pattern found in prompt');
+  console.log('📋 Returning original prompt unchanged');
+  return currentPrompt;
 } 

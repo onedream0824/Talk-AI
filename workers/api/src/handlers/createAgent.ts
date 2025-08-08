@@ -181,10 +181,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
           temperature: 0.7,
           maxTokens: 1000
         },
-        voice: {
-          provider: 'elevenlabs',
-          voiceId: 'sarah' // Default voice
-        },
+        voice: mapVoicePreference('sarah'), // Default voice
         transcriber: {
           provider: 'deepgram',
           model: 'nova-2',
@@ -256,10 +253,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
           temperature: 0.7,
           maxTokens: 1000
         },
-        voice: {
-          provider: 'elevenlabs',
-          voiceId: mapVoicePreference(voicePreference)
-        },
+        voice: mapVoicePreference(voicePreference),
         transcriber: {
           provider: 'deepgram',
           model: 'nova-2',
@@ -321,10 +315,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
         model: 'gpt-4',
         systemPrompt: schemaData.systemMessage || schemaData.instructions
       },
-      voice: {
-        provider: 'elevenlabs',
-        voiceId: mapVoicePreference(voicePreference)
-      }
+      voice: mapVoicePreference(voicePreference)
     };
 
     // Generate widget code
@@ -377,15 +368,31 @@ function generateFirstMessage(domain: string): string {
   return `Hi! I'm the voice assistant for ${domainName}. How can I help you today?`;
 }
 
-function mapVoicePreference(preference: string): string {
-  const voiceMap: Record<string, string> = {
-    'sarah': 'pNInz6obpgDQGcFmaJgB', // 11Labs Sarah
-    'james': 'TxGEqnHWrfWFTfGW9XjX', // 11Labs James  
-    'emma': 'ThT5KcBeYPX3keUQqHPh', // 11Labs Emma
-    'default': 'pNInz6obpgDQGcFmaJgB' // Default to Sarah
+function mapVoicePreference(preference: string): any {
+  const voiceMap: Record<string, any> = {
+    'sarah': {
+      provider: '11labs',
+      voiceId: 'pNInz6obpgDQGcFmaJgB',
+      model: 'eleven_flash_v2',
+      style: 0.3,
+      stability: 0.5,
+      similarityBoost: 0.75
+    },
+    'james': {
+      provider: 'vapi',
+      voiceId: 'Elliot'
+    },
+    'emma': {
+      provider: '11labs',
+      voiceId: 'ThT5KcBeYPX3keUQqHPh',
+      model: 'eleven_flash_v2',
+      style: 0.3,
+      stability: 0.5,
+      similarityBoost: 0.75
+    }
   };
   
-  return voiceMap[preference] || voiceMap.default;
+  return voiceMap[preference] || voiceMap.sarah;
 }
 
 async function createVapiAssistant(config: VapiAssistant, apiKey: string): Promise<{ id: string }> {

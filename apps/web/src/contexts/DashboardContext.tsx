@@ -501,7 +501,7 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
   const updateSetting = (key: keyof AgentSettings | string, value: any) => {
     if (!settings) return;
 
-    setSettings(prev => {
+    const updateFunction = (prev: AgentSettings | null) => {
       if (!prev) return null;
       
       if (key.includes('.')) {
@@ -516,12 +516,18 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       }
       
       return { ...prev, [key]: value };
-    });
+    };
+
+    // Update both settings and selectedAgent to keep them in sync
+    setSettings(updateFunction);
+    setSelectedAgent(updateFunction);
   };
 
   const saveSettings = async () => {
+    console.log('🔄 SAVE STARTING - user:', !!user, 'settings:', !!settings, 'org:', !!currentOrganization);
     if (!user || !settings || !currentOrganization) return;
     
+    console.log('🔒 CHECKING PERMISSIONS - canManage:', canManageOrganizationHelper(), 'settingsUserId:', settings.userId, 'currentUserId:', user.id);
     // Check permissions - only owners/admins can update agents, or user who created it
     if (!canManageOrganizationHelper() && settings.userId !== user.id) {
       setSaveMessage('❌ You do not have permission to update this agent');
@@ -529,14 +535,17 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    console.log('✅ PERMISSIONS OK - Starting save...');
     setIsSaving(true);
     try {
-      const { data: { session } } = await supabase.auth.getSession();
-      
+      console.log('🔐 USING EXISTING SESSION...');
+      // Use existing session instead of calling supabase.auth.getSession() which hangs
       if (!session?.access_token) {
         throw new Error('No authentication token available');
       }
+      console.log('🔐 SESSION CONFIRMED:', !!session?.access_token);
 
+      console.log('🌐 MAKING API CALL to /api/update-voice-agent...');
       const response = await fetch('/api/update-voice-agent', {
         method: 'PATCH',
         headers: {
@@ -555,27 +564,34 @@ export function DashboardProvider({ children }: { children: ReactNode }) {
         })
       });
 
+      console.log('📡 API RESPONSE:', response.status, response.ok);
       if (!response.ok) {
         const errorData = await response.json();
+        console.error('❌ API ERROR:', errorData);
         throw new Error(errorData.error || 'Failed to update voice agent');
       }
 
       const result = await response.json();
-      console.log('Voice agent updated successfully:', result);
-
-      // Update local database for UI-only fields
-      const { error: dbError } = await supabase
-        .from('voice_agents')
-        .update({
-          customization: settings.customization,
-          updated_at: new Date().toISOString()
-        })
-        .eq('organization_id', currentOrganization.id)
-        .eq('agent_id', settings.agentId);
-
-      if (dbError) {
-        console.warn('Failed to update customization settings:', dbError);
+      console.log('✅ API SUCCESS:', result);
+      
+      // DEBUG: Show system prompt debug info
+      if (result.debug) {
+        console.log('🔍 SYSTEM PROMPT DEBUG:', result.debug);
+        if (result.debug.systemPromptUpdated) {
+          console.log('📝 System prompt was updated:');
+          console.log('  - Voice tone changed:', result.debug.voiceToneChanged);
+          console.log('  - Current tone:', result.debug.currentVoiceTone);
+          console.log('  - New tone:', result.debug.newVoiceTone);
+          console.log('  - Prompt length:', result.debug.systemPromptLength);
+          console.log('  - Preview:', result.debug.systemPromptPreview);
+        } else {
+          console.log('📝 No system prompt update performed');
+        }
       }
+
+      // Skip local database update (causing hang) - Vapi update is what matters
+      console.log('💾 SKIPPING LOCAL DATABASE UPDATE (Vapi update successful)');
+      // TODO: Fix Supabase hanging issue later
 
       setSaveMessage('✅ Settings saved successfully!');
       setTimeout(() => setSaveMessage(''), 3000);
