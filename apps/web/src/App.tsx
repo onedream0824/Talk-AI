@@ -21,6 +21,7 @@ import DashboardAgentPage from './pages/DashboardAgentPage';
 import DashboardWidgetPage from './pages/DashboardWidgetPage';
 import DashboardContentPage from './pages/DashboardContentPage';
 import DashboardConversationsPage from './pages/DashboardConversationsPage';
+import DashboardContactsPage from './pages/DashboardContactsPage';
 import DashboardTeamPage from './pages/DashboardTeamPage';
 import DashboardSettingsPage from './pages/DashboardSettingsPage';
 import InvitationAcceptancePage from './pages/InvitationAcceptancePage';
@@ -136,6 +137,14 @@ function App() {
               element={
                 <AuthGate redirectTo="/">
                   <DashboardConversationsPage />
+                </AuthGate>
+              } 
+            />
+            <Route 
+              path="/dashboard/contacts" 
+              element={
+                <AuthGate redirectTo="/">
+                  <DashboardContactsPage />
                 </AuthGate>
               } 
             />

@@ -17,7 +17,8 @@ import {
   ChevronRight,
   Users,
   ChevronDown,
-  Globe
+  Globe,
+  Contact
 } from 'lucide-react';
 
 interface SidebarItem {
@@ -35,6 +36,7 @@ const sidebarItems: SidebarItem[] = [
   { id: 'widget', label: 'Widget Playground', icon: Palette, description: 'Customize your widget appearance and behavior', path: '/dashboard/widget' },
   { id: 'content', label: 'Content', icon: FileText, description: 'Manage scraped content and knowledge base', path: '/dashboard/content' },
   { id: 'conversations', label: 'Conversations', icon: MessageCircle, description: 'View conversation history and analytics', path: '/dashboard/conversations' },
+  { id: 'contacts', label: 'Contacts', icon: Contact, description: 'Manage captured leads and customer information', path: '/dashboard/contacts' },
   { id: 'team', label: 'Team', icon: Users, description: 'Manage team members and organization settings', path: '/dashboard/team' },
   { id: 'settings', label: 'Settings', icon: Settings, description: 'Application and security settings', path: '/dashboard/settings' }
 ];
@@ -61,6 +63,7 @@ export default function DashboardLayout({ children, title, section }: DashboardL
     if (pathname.startsWith('/dashboard/widget')) return 'widget';
     if (pathname.startsWith('/dashboard/content')) return 'content';
     if (pathname.startsWith('/dashboard/conversations')) return 'conversations';
+    if (pathname.startsWith('/dashboard/contacts')) return 'contacts';
     if (pathname.startsWith('/dashboard/team')) return 'team';
     if (pathname.startsWith('/dashboard/settings')) return 'settings';
     return 'overview';

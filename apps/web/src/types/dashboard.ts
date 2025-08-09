@@ -1,7 +1,7 @@
 // Dashboard-related type definitions
 
 // Define the types
-type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'widget' | 'settings' | 'team';
+type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'contacts' | 'widget' | 'settings' | 'team';
 
 interface AgentSettings {
   id: string; // UUID voice_agent_id for new APIs
@@ -119,6 +119,35 @@ interface ContentVersion {
   created_at: string;
 }
 
+// Contact Management Types
+interface Contact {
+  id: string;
+  call_id: string;
+  agent_id: string;
+  voice_agent_id: string;
+  customer_name?: string;
+  customer_email?: string;
+  inquiry_type?: string;
+  first_contact_date: string;
+  last_contact_date: string;
+  total_calls: number;
+  total_duration: number;
+  sentiment: 'positive' | 'negative' | 'neutral' | 'unknown';
+  status: 'new' | 'contacted' | 'in-progress' | 'resolved' | 'escalated';
+  notes?: string;
+  domain: string;
+  voice_preference: string;
+}
+
+interface ContactSummary {
+  totalContacts: number;
+  newContacts: number;
+  inProgressQueries: number;
+  resolvedQueries: number;
+  inquiryTypes: { [key: string]: number };
+  sentimentBreakdown: { [key: string]: number };
+}
+
 // Export the types
 export type { 
   DashboardSection, 
@@ -128,5 +157,7 @@ export type {
   ContentPage, 
   ContentFile, 
   ContentVersion,
-  ContentItem
+  ContentItem,
+  Contact,
+  ContactSummary
 }; 

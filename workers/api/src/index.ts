@@ -21,6 +21,7 @@ import { handleVapiCalls } from './handlers/vapiCalls';
 import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
 import { handleRecordingStream } from './handlers/recordingStream';
 import { handleConversations } from './handlers/conversations';
+import { handleContacts } from './handlers/contacts';
 
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
 import { handleStripeCustomerPortal } from './handlers/stripeCustomerPortal';
@@ -325,6 +326,18 @@ export default {
 		// Enhanced conversations endpoint - serves from local database with agent filtering
 		if (url.pathname === '/api/conversations' && request.method === 'GET') {
 			const response = await handleConversations(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+		
+		// Contacts endpoint - aggregated contact data from call records
+		if (url.pathname === '/api/contacts' && request.method === 'GET') {
+			const response = await handleContacts(request, env);
 			
 			// Add CORS headers to response
 			Object.entries(corsHeaders).forEach(([key, value]) => {
