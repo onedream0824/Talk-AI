@@ -22,6 +22,7 @@ import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
 import { handleRecordingStream } from './handlers/recordingStream';
 import { handleConversations } from './handlers/conversations';
 import { handleContacts } from './handlers/contacts';
+import { handleVapiWebhook } from './handlers/vapiWebhook';
 
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
 import { handleStripeCustomerPortal } from './handlers/stripeCustomerPortal';
@@ -345,6 +346,12 @@ export default {
 			});
 			
 			return response;
+		}
+		
+		// Vapi webhook endpoint - receives call events directly from Vapi
+		if (url.pathname === '/api/vapi-webhook' && request.method === 'POST') {
+			// Webhooks don't need CORS headers (server-to-server communication)
+			return await handleVapiWebhook(request, env);
 		}
 		
 		// NEW: Call polling endpoint for updating usage from VAPI

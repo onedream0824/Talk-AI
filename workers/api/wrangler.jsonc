@@ -35,7 +35,8 @@
 		"SENDGRID_FROM_EMAIL": "noreply@talkai.com.au",
 		"SENDGRID_FROM_NAME": "Talk AI Team",
 		"FRONTEND_URL": "http://localhost:5173",
-		"WORKER_URL": "https://api.jonas-470.workers.dev"
+		"WORKER_URL": "https://api.jonas-470.workers.dev",
+		"WEBHOOK_BASE_URL": "https://api.jonas-470.workers.dev"
 	},
 
 	/**

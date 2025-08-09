@@ -453,6 +453,9 @@ Visitors typically want to:
 • End each chat with clear confirmation or a friendly goodbye.
 • Curveballs** If asked a question that is not explicitly answerable with your knowledge context, ensure the user that those questions will be answered in a consultation (e.g. questions about general or specific niche technical queries you don't have immediate access to). If the question is blatantly humorous or positioned to throw the conversation off course, respond professionally "I'm sorry, I cannot answer that question".`;
 
+    // Generate webhook secret for this agent
+    const webhookSecret = env.WEBHOOK_BASE_URL ? crypto.randomUUID() : null;
+    
     console.log('Creating VAPI assistant with comprehensive advanced schema...');
     const assistantResponse = await fetch('https://api.vapi.ai/assistant', {
       method: 'POST',
@@ -495,6 +498,18 @@ Visitors typically want to:
           numerals: true,
           provider: "deepgram"
         },
+        // Add webhook configuration if environment variable is set
+        ...(env.WEBHOOK_BASE_URL && webhookSecret ? {
+          server: {
+            url: `${env.WEBHOOK_BASE_URL}/api/vapi-webhook`,
+            secret: webhookSecret,
+            headers: {
+              'X-Agent-Domain': domain,
+              'X-User-ID': user.id,
+              'X-Organization-ID': organization.id
+            }
+          }
+        } : {}),
         analysisPlan: {
           minMessagesThreshold: 2,
           structuredDataPlan: {
@@ -593,7 +608,13 @@ Visitors typically want to:
         first_message: firstMessage,
         scraped_content: finalScrapedContent,
         status: 'active', // Created as active immediately
-        content_source: contentSource
+        content_source: contentSource,
+        // Add webhook tracking if configured
+        ...(webhookSecret ? {
+          webhook_secret: webhookSecret,
+          webhook_url: `${env.WEBHOOK_BASE_URL}/api/vapi-webhook`,
+          webhook_configured: true
+        } : {})
       });
 
     if (insertError) {

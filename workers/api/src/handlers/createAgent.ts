@@ -31,6 +31,11 @@ interface VAPIAssistantConfig {
     model: string;
     language: string;
   };
+  server?: {
+    url: string;
+    secret: string;
+    headers?: Record<string, string>;
+  };
 }
 
 interface VapiAssistant {
@@ -77,7 +82,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
     // Look up user by email
     const { data: user } = await supabase
       .from('user_profiles')
-      .select('id')
+      .select('id, current_organization_id')
       .eq('email', userEmail)
       .single();
 
@@ -165,6 +170,9 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       // CREATE flow
       isCreate = true;
       
+      // Generate webhook secret for this agent
+      const webhookSecret = crypto.randomUUID();
+      
       // Create VAPI assistant
       const vapiConfig: VAPIAssistantConfig = {
         name: `${site.company_name || site.domain} Assistant`,
@@ -184,10 +192,23 @@ export async function createAgent(request: Request, env: any): Promise<Response>
         voice: mapVoicePreference('sarah'), // Default voice
         transcriber: {
           provider: 'deepgram',
-          model: 'nova-2',
+          model: 'nova-3',
           language: 'en-US'
         }
       };
+      
+      // Add webhook configuration if environment variable is set
+      if (env.WEBHOOK_BASE_URL) {
+        vapiConfig.server = {
+          url: `${env.WEBHOOK_BASE_URL}/api/vapi-webhook`,
+          secret: webhookSecret,
+          headers: {
+            'X-Agent-Domain': site.domain,
+            'X-User-ID': user.id,
+            ...(user.current_organization_id && { 'X-Organization-ID': user.current_organization_id })
+          }
+        };
+      }
 
       const vapiResponse = await fetch('https://api.vapi.ai/assistant', {
         method: 'POST',
@@ -211,19 +232,27 @@ export async function createAgent(request: Request, env: any): Promise<Response>
       assistantId = vapiResult.id;
 
       // Store in database
+      const assistantData: any = {
+        site_id: siteId,
+        assistant_id: assistantId,
+        schema: schemaData,
+        schema_hash: newSchemaHash,
+        first_message: schemaData.firstMessage,
+        system_prompt: schemaData.systemMessage || schemaData.instructions,
+        voice_preference: voicePreference,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString()
+      };
+      
+      // Add webhook secret if configured
+      if (env.WEBHOOK_BASE_URL) {
+        assistantData.webhook_secret = webhookSecret;
+        assistantData.webhook_url = `${env.WEBHOOK_BASE_URL}/api/vapi-webhook`;
+      }
+      
       const { error: insertError } = await supabase
         .from('assistants')
-        .insert({
-          site_id: siteId,
-          assistant_id: assistantId,
-          schema: schemaData,
-          schema_hash: newSchemaHash,
-          first_message: schemaData.firstMessage,
-          system_prompt: schemaData.systemMessage || schemaData.instructions,
-          voice_preference: voicePreference,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString()
-        });
+        .insert(assistantData);
 
       if (insertError) {
         console.error('Database insert error:', insertError);
@@ -256,7 +285,7 @@ export async function createAgent(request: Request, env: any): Promise<Response>
         voice: mapVoicePreference(voicePreference),
         transcriber: {
           provider: 'deepgram',
-          model: 'nova-2',
+          model: 'nova-3',
           language: 'en-US'
         }
       };

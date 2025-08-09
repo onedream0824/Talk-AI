@@ -188,7 +188,7 @@ export async function updateVoiceAgent(request: Request, env: Env): Promise<Resp
     if (language) {
       vapiUpdate.transcriber = {
         provider: 'deepgram',
-        model: 'nova-2',
+        model: 'nova-3',
         language: language
       };
     }
