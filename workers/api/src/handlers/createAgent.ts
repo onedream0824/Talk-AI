@@ -208,6 +208,8 @@ export async function createAgent(request: Request, env: any): Promise<Response>
             ...(user.current_organization_id && { 'X-Organization-ID': user.current_organization_id })
           }
         };
+        // Only subscribe to end-of-call-report for complete data
+        (vapiConfig as any).serverMessages = ['end-of-call-report'];
       }
 
       const vapiResponse = await fetch('https://api.vapi.ai/assistant', {

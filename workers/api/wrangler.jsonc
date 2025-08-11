@@ -13,10 +13,11 @@
 
 	/**
 	 * Scheduled Triggers
+	 * Disabled - using webhooks for call data instead of polling
 	 */
-	"triggers": {
-		"crons": ["* * * * *"]
-	},
+	// "triggers": {
+	// 	"crons": ["* * * * *"]
+	// },
 
 	/**
 	 * Environment Variables & CSP Headers

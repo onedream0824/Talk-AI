@@ -508,7 +508,8 @@ Visitors typically want to:
               'X-User-ID': user.id,
               'X-Organization-ID': organization.id
             }
-          }
+          },
+          serverMessages: ['end-of-call-report']  // Only get complete data at end of call
         } : {}),
         analysisPlan: {
           minMessagesThreshold: 2,
