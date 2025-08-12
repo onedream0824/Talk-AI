@@ -18,12 +18,13 @@ import { handleStripeWebhook } from './handlers/stripeWebhook';
 import { handleDemoWebSocket } from './handlers/demoWebSocket';
 import { handleSnippet } from './handlers/snippet';
 import { handleVapiCalls } from './handlers/vapiCalls';
-import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
+// REMOVED: Legacy polling imports - replaced by webhook system
 import { handleRecordingStream } from './handlers/recordingStream';
 import { handleConversations } from './handlers/conversations';
 import { handleContacts } from './handlers/contacts';
 import { handleUpdateContact } from './handlers/updateContact';
 import { handleVapiWebhook } from './handlers/vapiWebhook';
+import { getOrganizationUsage } from './handlers/usageTracking';
 
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
 import { handleStripeCustomerPortal } from './handlers/stripeCustomerPortal';
@@ -360,6 +361,18 @@ export default {
 			
 			return response;
 		}
+
+		// Usage tracking endpoint - get organization usage data
+		if (url.pathname === '/api/usage' && request.method === 'GET') {
+			const response = await getOrganizationUsage(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
 		
 		// Vapi webhook endpoint - receives call events directly from Vapi
 		if (url.pathname === '/api/vapi-webhook' && request.method === 'POST') {
@@ -393,17 +406,7 @@ export default {
 			return response;
 		}
 		
-		// NEW: User usage statistics endpoint
-		if (url.pathname === '/api/usage/stats' && request.method === 'GET') {
-			const response = await getUserUsageStats(request, env);
-			
-			// Add CORS headers to response
-			Object.entries(corsHeaders).forEach(([key, value]) => {
-				response.headers.set(key, value);
-			});
-			
-			return response;
-		}
+		// REMOVED: Old polling-based usage stats endpoint - replaced by webhook-based /api/usage
 		
 		// NEW: Update voice agent settings endpoint
 		if (url.pathname === '/api/update-voice-agent' && request.method === 'PATCH') {
@@ -464,28 +467,7 @@ export default {
 	},
 
 	/**
-	 * Scheduled handler for cron triggers
-	 * Automatically polls VAPI for new calls every minute
+	 * REMOVED: Scheduled handler for cron triggers
+	 * Old polling system replaced by webhook-based real-time updates
 	 */
-	async scheduled(event, env, ctx) {
-		const timestamp = new Date().toISOString();
-		console.log(`[${timestamp}] CRON TRIGGER: Starting automatic call polling...`);
-		console.log(`[${timestamp}] Event type:`, event.type);
-		console.log(`[${timestamp}] Cron schedule:`, event.cron);
-		
-		try {
-			// Import and run the call polling function
-			const { pollAndUpdateCalls } = await import('./handlers/callPolling');
-			console.log(`[${timestamp}] CRON: Imported pollAndUpdateCalls function`);
-			
-			const result = await pollAndUpdateCalls(env);
-			const responseData = await result.json();
-			
-			console.log(`[${timestamp}] CRON SUCCESS: Call polling completed:`, responseData);
-			
-		} catch (error) {
-			console.error(`[${timestamp}] CRON ERROR: Call polling failed:`, error);
-			console.error(`[${timestamp}] Error stack:`, error instanceof Error ? error.stack : 'No stack trace');
-		}
-	},
 } satisfies ExportedHandler<Env>;

@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useOverviewStats } from '../../hooks/useDashboardHooks';
+import UsageBar from '../UsageBar';
 
 export default function OverviewSection() {
   const { selectedAgent, agents } = useDashboard();
@@ -99,6 +100,9 @@ export default function OverviewSection() {
           </p>
         </div>
       </div>
+
+      {/* Usage Bar */}
+      <UsageBar showDetails={true} />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">

@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { updateUsageFromCall, checkUsageNotifications } from './usageTracking';
 
 interface VapiWebhookPayload {
   type: 'call.started' | 'call.ended' | 'call.updated' | 'end-of-call-report';
@@ -37,15 +38,28 @@ interface VapiWebhookPayload {
 
 export async function handleVapiWebhook(request: Request, env: any): Promise<Response> {
   try {
-    // Verify the webhook secret
-    const vapiSecret = request.headers.get('X-Vapi-Secret');
+    // Log all headers for debugging
+    const headers = {};
+    request.headers.forEach((value, key) => {
+      headers[key] = value;
+    });
+    console.log('🔍 Webhook headers:', JSON.stringify(headers, null, 2));
+
+    // Try multiple possible header names for the secret
+    const vapiSecret = request.headers.get('X-Vapi-Signature') || 
+                       request.headers.get('X-Vapi-Secret') ||
+                       request.headers.get('Authorization')?.replace('Bearer ', '');
+    
     const agentDomain = request.headers.get('X-Agent-Domain');
     const userId = request.headers.get('X-User-ID');
     
     if (!vapiSecret) {
-      console.error('Missing webhook secret');
+      console.error('Missing webhook secret in any expected header');
+      console.error('Available headers:', Object.keys(headers));
       return Response.json({ error: 'Missing secret' }, { status: 401 });
     }
+
+    console.log('🔐 Found webhook secret in header, length:', vapiSecret.length);
     
     // Initialize Supabase client
     const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
@@ -53,7 +67,7 @@ export async function handleVapiWebhook(request: Request, env: any): Promise<Res
     // Verify secret against stored webhook_secret in database
     const { data: agent, error: agentError } = await supabase
       .from('voice_agents')
-      .select('id, user_id, domain, organization_id, webhook_secret')
+      .select('id, user_id, domain, organization_id, webhook_secret, agent_id')
       .eq('webhook_secret', vapiSecret)
       .single();
       
@@ -65,18 +79,28 @@ export async function handleVapiWebhook(request: Request, env: any): Promise<Res
     // Parse the webhook payload
     const webhookData: VapiWebhookPayload = await request.json();
     
+    // Determine the webhook type - handle both nested and direct structures
+    const webhookType = webhookData.type || webhookData.message?.type;
+    console.log('🔍 Webhook type determined:', webhookType);
+    
     // Handle end-of-call-report which has a different structure
     let callData = null;
-    if (webhookData.type === 'end-of-call-report' && webhookData.message?.call) {
-      callData = webhookData.message.call;
+    if (webhookType === 'end-of-call-report' && webhookData.message) {
+      // For end-of-call-report, the call data is mixed in the message object
+      // Merge message-level data with the nested call object
+      callData = {
+        ...webhookData.message.call,  // Basic call info (id, assistantId, etc.)
+        ...webhookData.message,       // Full payload data (duration, summary, analysis, etc.)
+        call: undefined               // Remove the nested call to avoid confusion
+      };
       console.log(`📞 End-of-call-report received for call ${callData.id}`);
     } else if (webhookData.call) {
       callData = webhookData.call;
-      console.log(`📞 Webhook received: ${webhookData.type} for call ${callData.id}`);
+      console.log(`📞 Webhook received: ${webhookType} for call ${callData.id}`);
     }
     
     // Process based on webhook type
-    switch (webhookData.type) {
+    switch (webhookType) {
       case 'end-of-call-report':
         // This is the complete end-of-call data with all information
         if (callData) {
@@ -102,7 +126,7 @@ export async function handleVapiWebhook(request: Request, env: any): Promise<Res
         break;
         
       default:
-        console.log(`Unknown webhook type: ${webhookData.type}`);
+        console.log(`Unknown webhook type: ${webhookType}`);
     }
     
     return Response.json({ success: true });
@@ -136,6 +160,7 @@ async function processCallEnded(
     // Prepare call record data matching the call_records table schema
     const callData = {
       call_id: call.id,
+      agent_id: agent.agent_id,  // Text agent ID (required, NOT NULL)
       voice_agent_id: agent.id,  // Foreign key to voice_agents table
       user_id: agent.user_id,
       organization_id: agent.organization_id,
@@ -144,7 +169,7 @@ async function processCallEnded(
       call_type: call.type || 'inbound',
       started_at: call.startedAt,
       ended_at: call.endedAt || new Date().toISOString(),
-      duration_seconds: call.duration || 0,
+      duration_seconds: Math.round(call.durationSeconds || call.duration || 0),
       cost_usd: call.cost || 0,
       transcript: call.transcript || '',
       summary: call.summary || call.analysis?.summary || '',
@@ -174,10 +199,32 @@ async function processCallEnded(
     console.log(`   Domain: ${agent.domain}`);
     console.log(`   Customer: ${customerName} (${customerEmail})`);
     console.log(`   Inquiry: ${inquiryType}`);
-    console.log(`   Duration: ${call.duration}s`);
+    console.log(`   Duration: ${call.durationSeconds || call.duration || 0}s`);
+    
+    // Update usage tracking
+    const durationMinutes = Math.ceil((call.durationSeconds || call.duration || 0) / 60); // Convert seconds to minutes, round up
+    if (durationMinutes > 0) {
+      await updateUsageFromCall(
+        agent.organization_id,
+        agent.id,
+        durationMinutes,
+        supabase
+      );
+      
+      // Check for usage notifications
+      await checkUsageNotifications(
+        agent.organization_id,
+        supabase,
+        env
+      );
+      
+      console.log(`📊 Usage updated: +${durationMinutes} minutes for org ${agent.organization_id}`);
+    }
     
   } catch (error) {
     console.error('Error processing call ended webhook:', error);
+    console.error('Call data:', JSON.stringify(call, null, 2));
+    console.error('Agent data:', JSON.stringify(agent, null, 2));
     throw error;
   }
 }
