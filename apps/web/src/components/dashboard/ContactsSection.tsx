@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
 import { 
   Contact as ContactIcon, 
   Mail, 
@@ -14,29 +13,36 @@ import {
   Star,
   FileText,
   Calendar,
-  Clock,
+
   Bot,
-  ExternalLink,
-  Eye,
+
   X,
-  MessageCircle
+  MessageCircle,
+  Users,
+  PhoneCall,
+  Zap
 } from 'lucide-react';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useAuth } from '../AuthProvider';
+import { useOverviewStats } from '../../hooks/useDashboardHooks';
 import type { Contact, ContactSummary } from '../../types/dashboard';
 
 export default function ContactsSection() {
   const { selectedAgent } = useDashboard();
   const { session } = useAuth();
-  const navigate = useNavigate();
+  const { totalCalls } = useOverviewStats();
+
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [summary, setSummary] = useState<ContactSummary | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [filter, setFilter] = useState<'all' | 'new' | 'in-progress' | 'resolved'>('all');
+  const [filter, setFilter] = useState<'all' | 'with-contact' | 'recent'>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'name' | 'calls'>('recent');
   const [selectedContact, setSelectedContact] = useState<Contact | null>(null);
   const [conversationData, setConversationData] = useState<any>(null);
   const [loadingConversation, setLoadingConversation] = useState(false);
+  const [editableContact, setEditableContact] = useState<{name: string, email: string} | null>(null);
+  const [isEdited, setIsEdited] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Fetch contacts when component mounts or agent changes
   useEffect(() => {
@@ -125,9 +131,102 @@ export default function ContactsSection() {
     }
   };
 
-  // Navigate to conversations page with filter
-  const navigateToConversations = () => {
-    navigate('/dashboard/conversations');
+
+
+  // Handle contact selection for modal
+  const handleContactSelect = (contact: Contact) => {
+    setSelectedContact(contact);
+    setEditableContact({
+      name: contact.customer_name || '',
+      email: contact.customer_email || ''
+    });
+    setIsEdited(false);
+    fetchConversationDetails(contact);
+  };
+
+  // Handle contact info edit
+  const handleContactInfoChange = (field: 'name' | 'email', value: string) => {
+    if (!editableContact) return;
+    
+    const updated = { ...editableContact, [field]: value };
+    setEditableContact(updated);
+    
+    // Check if any changes were made
+    const originalName = selectedContact?.customer_name || '';
+    const originalEmail = selectedContact?.customer_email || '';
+    const hasChanges = updated.name !== originalName || updated.email !== originalEmail;
+    setIsEdited(hasChanges);
+  };
+
+  // Save contact changes
+  const saveContactChanges = async () => {
+    if (!selectedContact || !editableContact || !session?.access_token) return;
+
+    setIsSaving(true);
+    try {
+      const isDevelopment = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+      const apiUrl = isDevelopment 
+        ? '/api/contacts'
+        : `${import.meta.env.VITE_API_BASE_URL || 'https://api.talkai.au'}/api/contacts`;
+
+      const response = await fetch(`${apiUrl}/${selectedContact.id}`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${session.access_token}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          customer_name: editableContact.name || null,
+          customer_email: editableContact.email || null,
+          // Track that this contact was edited for lead quality analysis
+          lead_quality_notes: isEdited ? 'Contact information was edited - original data may have been collected incorrectly' : null
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`Failed to update contact: ${response.status}`);
+      }
+
+      const updatedContact = await response.json();
+
+      // Update the contacts list with the new data
+      setContacts(prevContacts => 
+        prevContacts.map(contact => 
+          contact.id === selectedContact.id 
+            ? { ...contact, id: updatedContact.id, customer_name: editableContact.name, customer_email: editableContact.email }
+            : contact
+        )
+      );
+
+      // Update the selected contact with the new ID
+      setSelectedContact(prev => prev ? {
+        ...prev,
+        id: updatedContact.id, // Update to new contact ID
+        customer_name: editableContact.name,
+        customer_email: editableContact.email
+      } : null);
+
+      // Reset edit state
+      setIsEdited(false);
+      
+      console.log('Contact updated successfully:', updatedContact);
+    } catch (error) {
+      console.error('Failed to save contact changes:', error);
+      // You might want to show a user-friendly error message here
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Cancel contact changes
+  const cancelContactChanges = () => {
+    if (!selectedContact) return;
+    
+    setEditableContact({
+      name: selectedContact.customer_name || '',
+      email: selectedContact.customer_email || ''
+    });
+    setIsEdited(false);
   };
 
   // Get sentiment badge
@@ -225,10 +324,18 @@ export default function ContactsSection() {
     URL.revokeObjectURL(url);
   };
 
-  // Filter contacts
+  // Filter contacts based on ROI-focused criteria
   const filteredContacts = contacts.filter(contact => {
     if (filter === 'all') return true;
-    return contact.status === filter;
+    if (filter === 'with-contact') {
+      return contact.customer_name || contact.customer_email;
+    }
+    if (filter === 'recent') {
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      return new Date(contact.last_contact_date) >= sevenDaysAgo;
+    }
+    return true;
   });
 
   // Sort contacts
@@ -314,53 +421,103 @@ export default function ContactsSection() {
         </div>
       </div>
 
-      {/* Summary Cards */}
+      {/* ROI Analytics Cards */}
       {summary && (
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-purple-100 dark:bg-purple-900/30 rounded-lg">
-                <ContactIcon className="w-6 h-6 text-purple-600" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Contacts</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{summary.totalContacts}</p>
-              </div>
-            </div>
-          </div>
-          
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-blue-100 dark:bg-blue-900/30 rounded-lg">
-                <User className="w-6 h-6 text-blue-600" />
-              </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">New Contacts</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{summary.newContacts}</p>
+        <div className="grid grid-cols-2 gap-4 mb-6">
+          {/* Total Calls */}
+          <div className="bg-gradient-to-br from-white via-white to-purple-50/30 
+                         dark:from-gray-800 dark:via-gray-800 dark:to-purple-900/20 
+                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
+                         hover:shadow-md hover:border-purple-300/40 dark:hover:border-purple-600/40 
+                         transition-all duration-200">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <div className="p-2 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-lg">
+                  <PhoneCall className="w-4 h-4 text-white" />
+                </div>
+                <div className="ml-3">
+                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Total Calls</p>
+                  <p className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
+                    {totalCalls}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
           
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-yellow-100 dark:bg-yellow-900/30 rounded-lg">
-                <Clock className="w-6 h-6 text-yellow-600" />
+          {/* Contacts Captured */}
+          <div className="bg-gradient-to-br from-white via-white to-green-50/30 
+                         dark:from-gray-800 dark:via-gray-800 dark:to-green-900/20 
+                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
+                         hover:shadow-md hover:border-green-300/40 dark:hover:border-green-600/40 
+                         transition-all duration-200">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <div className="p-2 bg-gradient-to-r from-green-600 to-emerald-600 rounded-lg">
+                  <Users className="w-4 h-4 text-white" />
+                </div>
+                <div className="ml-3">
+                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Contacts Captured</p>
+                  <p className="text-xl font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent">
+                    {contacts.filter(contact => contact.customer_name || contact.customer_email).length}
+                  </p>
+                </div>
               </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">In Progress</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{summary.inProgressQueries}</p>
+              <div className="text-right">
+                <span className="text-sm font-medium text-green-600 dark:text-green-400">
+                  {totalCalls > 0 ? Math.round((contacts.filter(contact => contact.customer_name || contact.customer_email).length / totalCalls) * 100) : 0}%
+                </span>
               </div>
             </div>
           </div>
           
-          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-            <div className="flex items-center">
-              <div className="p-2 bg-green-100 dark:bg-green-900/30 rounded-lg">
-                <TrendingUp className="w-6 h-6 text-green-600" />
+          {/* Conversation Value */}
+          <div className="bg-gradient-to-br from-white via-white to-blue-50/30 
+                         dark:from-gray-800 dark:via-gray-800 dark:to-blue-900/20 
+                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
+                         hover:shadow-md hover:border-blue-300/40 dark:hover:border-blue-600/40 
+                         transition-all duration-200">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <div className="p-2 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-lg">
+                  <MessageCircle className="w-4 h-4 text-white" />
+                </div>
+                <div className="ml-3">
+                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Avg. Duration</p>
+                  <p className="text-xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent">
+                    {contacts.length > 0 
+                      ? Math.round(contacts.reduce((sum, contact) => sum + contact.total_duration, 0) / contacts.length) 
+                      : 0}s
+                  </p>
+                </div>
               </div>
-              <div className="ml-4">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Resolved</p>
-                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">{summary.resolvedQueries}</p>
+            </div>
+          </div>
+          
+          {/* Lead Quality Score */}
+          <div className="bg-gradient-to-br from-white via-white to-orange-50/30 
+                         dark:from-gray-800 dark:via-gray-800 dark:to-orange-900/20 
+                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
+                         hover:shadow-md hover:border-orange-300/40 dark:hover:border-orange-600/40 
+                         transition-all duration-200">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center">
+                <div className="p-2 bg-gradient-to-r from-orange-600 to-amber-600 rounded-lg">
+                  <Zap className="w-4 h-4 text-white" />
+                </div>
+                <div className="ml-3">
+                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Lead Quality</p>
+                  <p className="text-xl font-bold bg-gradient-to-r from-orange-600 to-amber-600 bg-clip-text text-transparent">
+                    {contacts.filter(contact => contact.sentiment === 'positive').length > 0 
+                      ? Math.round((contacts.filter(contact => contact.sentiment === 'positive').length / Math.max(contacts.length, 1)) * 100)
+                      : 0}%
+                  </p>
+                </div>
+              </div>
+              <div className="text-right">
+                <span className="text-sm font-medium text-orange-600 dark:text-orange-400">
+                  {contacts.filter(contact => contact.sentiment === 'positive').length}
+                </span>
               </div>
             </div>
           </div>
@@ -368,7 +525,8 @@ export default function ContactsSection() {
       )}
 
       {/* Filters */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-4">
+      <div className="bg-gradient-to-r from-white to-gray-50/30 dark:from-gray-800 dark:to-gray-700/30 
+                     rounded-2xl shadow-lg border border-gray-200/60 dark:border-gray-700/60 p-6 mb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <div className="flex items-center space-x-2">
@@ -378,12 +536,11 @@ export default function ContactsSection() {
             <select
               value={filter}
               onChange={(e) => setFilter(e.target.value as any)}
-              className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+              className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-1 text-sm bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
             >
-              <option value="all">All Contacts</option>
-              <option value="new">New</option>
-              <option value="in-progress">In Progress</option>
-              <option value="resolved">Resolved</option>
+              <option value="all">All Interactions</option>
+              <option value="with-contact">Captured Contacts</option>
+              <option value="recent">Recent Activity</option>
             </select>
           </div>
           
@@ -403,7 +560,8 @@ export default function ContactsSection() {
       </div>
 
       {/* Contacts List */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700">
+      <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl border border-gray-200/60 dark:border-gray-700/60 
+                     hover:shadow-2xl transition-shadow duration-300">
         {sortedContacts.length === 0 ? (
           <div className="p-8 text-center">
             <div className="p-3 rounded-lg bg-gray-100 dark:bg-gray-700 inline-block mb-4">
@@ -417,15 +575,11 @@ export default function ContactsSection() {
         ) : (
           <div className="overflow-hidden">
             {/* Table Header */}
-            <div className="bg-gray-50 dark:bg-gray-700 px-6 py-3 border-b border-gray-200 dark:border-gray-600">
-              <div className="grid grid-cols-12 gap-4 text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide">
-                <div className="col-span-3">Name</div>
-                <div className="col-span-3">Email</div>
-                <div className="col-span-2">Inquiry Type</div>
-                <div className="col-span-1">Status</div>
-                <div className="col-span-1">Calls</div>
-                <div className="col-span-1">Call ID</div>
-                <div className="col-span-1">Actions</div>
+            <div className="bg-gradient-to-r from-gray-50 to-purple-50/30 dark:from-gray-700 dark:to-purple-900/30 px-6 py-4 border-b border-gray-200 dark:border-gray-600">
+              <div className="grid grid-cols-12 gap-4 text-xs font-semibold text-gray-600 dark:text-gray-300 uppercase tracking-wide">
+                <div className="col-span-4">Contact Info</div>
+                <div className="col-span-3">Communication</div>
+                <div className="col-span-5">Inquiry Type</div>
               </div>
             </div>
             
@@ -434,86 +588,56 @@ export default function ContactsSection() {
               {sortedContacts.map((contact) => (
                 <div 
                   key={contact.id} 
-                  className="px-6 py-4 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors cursor-pointer"
-                  onClick={() => {
-                    setSelectedContact(contact);
-                    fetchConversationDetails(contact);
-                  }}
+                  className="px-6 py-4 hover:bg-gradient-to-r hover:from-purple-50/50 hover:to-transparent 
+                           dark:hover:from-purple-900/20 dark:hover:to-transparent 
+                           hover:border-l-4 hover:border-purple-400 transition-all duration-200 cursor-pointer 
+                           border-l-4 border-transparent"
+                  onClick={() => handleContactSelect(contact)}
                 >
                   <div className="grid grid-cols-12 gap-4 items-center">
-                    {/* Name */}
-                    <div className="col-span-3">
-                      <div className="flex items-center space-x-2">
-                        <User className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                        <span className="font-medium text-gray-900 dark:text-gray-100 truncate">
-                          {contact.customer_name || 'Anonymous'}
-                        </span>
+                    {/* Contact Info */}
+                    <div className="col-span-4">
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <div className={`w-3 h-3 rounded-full ${contact.customer_name || contact.customer_email ? 'bg-green-500' : 'bg-gray-400'}`}></div>
+                          <span className="font-medium text-gray-900 dark:text-gray-100 truncate">
+                            {contact.customer_name || 'Anonymous'}
+                          </span>
+                        </div>
+                        <div className="flex items-center space-x-1 text-xs text-gray-500 dark:text-gray-400">
+                          <Calendar className="w-3 h-3" />
+                          <span>{formatDate(contact.first_contact_date)}</span>
+                        </div>
                       </div>
                     </div>
                     
-                    {/* Email */}
+                    {/* Communication */}
                     <div className="col-span-3">
-                      <div className="flex items-center space-x-2">
-                        <Mail className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                        <span className="text-sm text-gray-600 dark:text-gray-400 truncate">
-                          {contact.customer_email || 'No email'}
-                        </span>
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <Mail className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                          <span className="text-sm text-gray-600 dark:text-gray-400 truncate">
+                            {contact.customer_email || 'No email captured'}
+                          </span>
+                        </div>
+                        {getSentimentBadge(contact.sentiment)}
                       </div>
                     </div>
                     
                     {/* Inquiry Type */}
-                    <div className="col-span-2">
-                      <div className="flex items-center space-x-2">
-                        <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                        <span className="text-sm text-gray-600 dark:text-gray-400 truncate">
-                          {contact.inquiry_type || 'General'}
-                        </span>
-                      </div>
-                    </div>
-                    
-                    {/* Status */}
-                    <div className="col-span-1">
-                      {getStatusBadge(contact.status)}
-                    </div>
-                    
-                    {/* Call Count */}
-                    <div className="col-span-1">
-                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                        {contact.total_calls}
-                      </span>
-                    </div>
-                    
-                    {/* Call ID */}
-                    <div className="col-span-1">
-                      <span className="text-xs font-mono text-gray-500 dark:text-gray-400">
-                        #{contact.call_id?.slice(-6) || 'N/A'}
-                      </span>
-                    </div>
-                    
-                    {/* Actions */}
-                    <div className="col-span-1">
-                      <div className="flex items-center space-x-1">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedContact(contact);
-                            fetchConversationDetails(contact);
-                          }}
-                          className="p-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors"
-                          title="View transcript"
-                        >
-                          <Eye className="w-4 h-4 text-gray-500 hover:text-purple-600" />
-                        </button>
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigateToConversations();
-                          }}
-                          className="p-1 hover:bg-gray-200 dark:hover:bg-gray-600 rounded transition-colors"
-                          title="View in conversations"
-                        >
-                          <ExternalLink className="w-4 h-4 text-gray-500 hover:text-purple-600" />
-                        </button>
+                    <div className="col-span-5">
+                      <div className="space-y-1">
+                        <div className="flex items-center space-x-2">
+                          <FileText className="w-4 h-4 text-gray-400 flex-shrink-0" />
+                          <span className="text-sm text-gray-900 dark:text-gray-100 font-medium">
+                            {contact.inquiry_type?.replace(/_/g, ' ').split(' ').map(word => 
+                              word.charAt(0).toUpperCase() + word.slice(1)
+                            ).join(' ') || 'General Inquiry'}
+                          </span>
+                        </div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400 ml-6">
+                          {contact.total_calls} call{contact.total_calls !== 1 ? 's' : ''} • {Math.round(contact.total_duration / 60)}m total • #{contact.call_id?.slice(-6) || 'N/A'}
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -545,156 +669,221 @@ export default function ContactsSection() {
                   {getStatusBadge(selectedContact.status)}
                 </div>
               </div>
-              <div className="flex items-center space-x-2">
-                <button
-                  onClick={navigateToConversations}
-                  className="flex items-center px-3 py-2 text-sm bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
-                >
-                  <MessageCircle className="w-4 h-4 mr-2" />
-                  View in Conversations
-                </button>
-                <button
-                  onClick={() => {
-                    setSelectedContact(null);
-                    setConversationData(null);
-                  }}
-                  className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
-                >
-                  <X className="w-5 h-5 text-gray-500" />
-                </button>
-              </div>
+              <button
+                onClick={() => {
+                  setSelectedContact(null);
+                  setConversationData(null);
+                  setEditableContact(null);
+                  setIsEdited(false);
+                }}
+                className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              >
+                <X className="w-5 h-5 text-gray-500" />
+              </button>
             </div>
 
             {/* Modal Content */}
             <div className="p-6 overflow-y-auto max-h-[calc(80vh-120px)]">
-              {/* Contact Details */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                  <h4 className="font-medium text-gray-700 dark:text-gray-300 mb-2">Contact Information</h4>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center">
-                      <User className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{selectedContact.customer_name || 'No name provided'}</span>
-                    </div>
-                    <div className="flex items-center">
-                      <Mail className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{selectedContact.customer_email || 'No email provided'}</span>
-                    </div>
-                    <div className="flex items-center">
-                      <FileText className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{selectedContact.inquiry_type || 'General inquiry'}</span>
-                    </div>
+              {/* Lead Quality Alert */}
+              {isEdited && (
+                <div className="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+                  <div className="flex items-center">
+                    <Star className="w-4 h-4 text-amber-600 mr-2" />
+                    <span className="text-sm text-amber-800 dark:text-amber-200 font-medium">
+                      Lead Quality Impact: Contact information edited - original data may have been collected incorrectly.
+                    </span>
                   </div>
                 </div>
+              )}
+
+              {/* Stacked Layout: Contact Info, Summary, Call Stats, Agent Details */}
+              <div className="space-y-6">
                 
-                <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                  <h4 className="font-medium text-gray-700 dark:text-gray-300 mb-2">Call Statistics</h4>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center">
-                      <Phone className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{selectedContact.total_calls} total calls</span>
-                    </div>
-                    <div className="flex items-center">
-                      <Clock className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{formatDuration(selectedContact.total_duration)} total time</span>
-                    </div>
-                    <div className="flex items-center">
-                      <Calendar className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{formatDate(selectedContact.first_contact_date)}</span>
-                    </div>
+                {/* Contact Information - Editable */}
+                <div className="bg-gradient-to-br from-white to-blue-50/30 dark:from-gray-800 dark:to-blue-900/20 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                  <div className="flex items-center justify-between mb-4">
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-100 flex items-center">
+                      <User className="w-4 h-4 mr-2 text-blue-600" />
+                      Contact Information
+                    </h4>
+                    {isEdited && (
+                      <div className="w-2 h-2 bg-amber-500 rounded-full animate-pulse"></div>
+                    )}
                   </div>
-                </div>
-                
-                <div className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                  <h4 className="font-medium text-gray-700 dark:text-gray-300 mb-2">Agent Details</h4>
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-center">
-                      <Bot className="w-4 h-4 mr-2 text-gray-500" />
-                      <span>{selectedContact.domain}</span>
-                    </div>
+                  
+                  <div className="space-y-4">
+                    {/* Editable Name */}
                     <div>
-                      <span className="text-gray-600 dark:text-gray-400">Voice: {selectedContact.voice_preference}</span>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                        Full Name
+                      </label>
+                      <input
+                        type="text"
+                        value={editableContact?.name || ''}
+                        onChange={(e) => handleContactInfoChange('name', e.target.value)}
+                        placeholder="No name provided"
+                        className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg 
+                                 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100
+                                 focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                                 placeholder-gray-400 dark:placeholder-gray-500"
+                      />
+                    </div>
+                    
+                    {/* Editable Email */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                        Email Address
+                      </label>
+                      <input
+                        type="email"
+                        value={editableContact?.email || ''}
+                        onChange={(e) => handleContactInfoChange('email', e.target.value)}
+                        placeholder="No email provided"
+                        className="w-full px-3 py-2 text-sm border border-gray-300 dark:border-gray-600 rounded-lg 
+                                 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100
+                                 focus:ring-2 focus:ring-blue-500 focus:border-transparent
+                                 placeholder-gray-400 dark:placeholder-gray-500"
+                      />
+                    </div>
+                    
+                    {/* Read-only Inquiry Type */}
+                    <div>
+                      <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">
+                        Inquiry Type
+                      </label>
+                      <div className="px-3 py-2 text-sm bg-gray-50 dark:bg-gray-600 rounded-lg text-gray-700 dark:text-gray-300">
+                        {selectedContact.inquiry_type?.replace(/_/g, ' ').split(' ').map(word => 
+                          word.charAt(0).toUpperCase() + word.slice(1)
+                        ).join(' ') || 'General Inquiry'}
+                      </div>
+                    </div>
+
+                    {/* Save/Cancel Buttons */}
+                    {isEdited && (
+                      <div className="flex space-x-2 pt-2">
+                        <button
+                          onClick={saveContactChanges}
+                          disabled={isSaving}
+                          className="flex-1 px-3 py-2 text-sm bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 
+                                   text-white rounded-lg transition-colors flex items-center justify-center"
+                        >
+                          {isSaving ? (
+                            <>
+                              <RefreshCw className="w-3 h-3 mr-1 animate-spin" />
+                              Saving...
+                            </>
+                          ) : (
+                            'Save Changes'
+                          )}
+                        </button>
+                        <button
+                          onClick={cancelContactChanges}
+                          disabled={isSaving}
+                          className="flex-1 px-3 py-2 text-sm bg-gray-500 hover:bg-gray-600 disabled:bg-gray-400 
+                                   text-white rounded-lg transition-colors"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Call Summary */}
+                {loadingConversation ? (
+                  <div className="flex items-center justify-center py-8">
+                    <RefreshCw className="w-6 h-6 animate-spin text-purple-600" />
+                    <span className="ml-2 text-gray-600 dark:text-gray-400">Loading call summary...</span>
+                  </div>
+                ) : conversationData && conversationData.calls.length > 0 && conversationData.calls[0]?.summary ? (
+                  <div className="bg-gradient-to-br from-blue-50 to-indigo-50/30 dark:from-blue-900/20 dark:to-indigo-900/20 rounded-xl border border-blue-200 dark:border-blue-800 p-5">
+                    <h4 className="font-semibold text-blue-900 dark:text-blue-100 flex items-center mb-3">
+                      <MessageCircle className="w-4 h-4 mr-2" />
+                      Call Summary
+                    </h4>
+                    <p className="text-sm text-blue-800 dark:text-blue-200 leading-relaxed">
+                      {conversationData.calls[0].summary}
+                    </p>
+                  </div>
+                ) : (
+                  <div className="text-center py-8">
+                    <MessageCircle className="w-12 h-12 text-gray-300 dark:text-gray-600 mx-auto mb-4" />
+                    <p className="text-gray-500 dark:text-gray-400">No call summary available</p>
+                  </div>
+                )}
+                
+                {/* Call Statistics */}
+                <div className="bg-gradient-to-br from-white to-purple-50/30 dark:from-gray-800 dark:to-purple-900/20 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                  <h4 className="font-semibold text-gray-900 dark:text-gray-100 flex items-center mb-4">
+                    <Phone className="w-4 h-4 mr-2 text-purple-600" />
+                    Call Statistics
+                  </h4>
+                  
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-gray-600 dark:text-gray-400">Total Calls</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">
+                        {selectedContact.total_calls}
+                      </span>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-gray-600 dark:text-gray-400">Total Duration</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">
+                        {formatDuration(selectedContact.total_duration)}
+                      </span>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-gray-600 dark:text-gray-400">First Contact</span>
+                      <span className="font-semibold text-gray-900 dark:text-gray-100">
+                        {formatDate(selectedContact.first_contact_date)}
+                      </span>
+                    </div>
+                    
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-gray-600 dark:text-gray-400">Sentiment</span>
+                      {getSentimentBadge(selectedContact.sentiment)}
+                    </div>
+
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm text-gray-600 dark:text-gray-400">Status</span>
+                      {getStatusBadge(selectedContact.status)}
+                    </div>
+                  </div>
+                </div>
+                
+                {/* Agent Details */}
+                <div className="bg-gradient-to-br from-white to-green-50/30 dark:from-gray-800 dark:to-green-900/20 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-5">
+                  <h4 className="font-semibold text-gray-900 dark:text-gray-100 flex items-center mb-4">
+                    <Bot className="w-4 h-4 mr-2 text-green-600" />
+                    Agent Details
+                  </h4>
+                  
+                  <div className="space-y-4">
+                    <div>
+                      <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Domain</span>
+                      <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                        {selectedContact.domain || selectedAgent?.domain}
+                      </span>
+                    </div>
+                    
+                    <div>
+                      <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Voice</span>
+                      <span className="text-sm text-gray-700 dark:text-gray-300">
+                        {selectedContact.voice_preference || selectedAgent?.voicePreference || 'Default'}
+                      </span>
+                    </div>
+                    
+                    <div>
+                      <span className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Call ID</span>
+                      <span className="text-xs font-mono text-gray-500 dark:text-gray-400">
+                        #{selectedContact.call_id?.slice(-8) || 'Unknown'}
+                      </span>
                     </div>
                   </div>
                 </div>
               </div>
-
-              {/* Conversation Data */}
-              {loadingConversation ? (
-                <div className="flex items-center justify-center py-8">
-                  <RefreshCw className="w-6 h-6 animate-spin text-purple-600" />
-                  <span className="ml-2 text-gray-600 dark:text-gray-400">Loading conversation details...</span>
-                </div>
-              ) : conversationData && conversationData.calls.length > 0 ? (
-                <div className="space-y-4">
-                  <h4 className="font-medium text-gray-900 dark:text-gray-100 flex items-center">
-                    <MessageCircle className="w-4 h-4 mr-2" />
-                    Conversation History ({conversationData.calls.length} calls)
-                  </h4>
-                  {conversationData.calls.map((call: any, index: number) => (
-                    <div key={call.id} className="bg-gray-50 dark:bg-gray-700 rounded-lg p-4">
-                      <div className="flex items-center justify-between mb-3">
-                        <div className="flex items-center space-x-2">
-                          <span className="text-sm font-medium text-gray-900 dark:text-gray-100">
-                            Call #{call.id?.slice(-8) || 'Unknown'}
-                          </span>
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {formatDate(call.startedAt)}
-                          </span>
-                        </div>
-                        <div className="flex items-center space-x-2">
-                          <span className="text-xs text-gray-500 dark:text-gray-400">
-                            {formatDuration(call.duration)}
-                          </span>
-                          {getSentimentBadge(call.sentiment)}
-                        </div>
-                      </div>
-                      
-                      {call.transcript ? (
-                        <div className="bg-white dark:bg-gray-800 rounded-lg p-3 max-h-40 overflow-y-auto">
-                          <div className="space-y-2">
-                            {call.transcript.split('\n').map((line: string, lineIndex: number) => {
-                              const isUser = line.startsWith('User:');
-                              const isAI = line.startsWith('AI:');
-                              
-                              if (!isUser && !isAI) return null;
-                              
-                              return (
-                                <div key={lineIndex} className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
-                                  <div className={`max-w-[80%] rounded-lg px-3 py-2 text-sm ${
-                                    isUser 
-                                      ? 'bg-purple-600 text-white' 
-                                      : 'bg-gray-100 dark:bg-gray-600 text-gray-900 dark:text-gray-100'
-                                  }`}>
-                                    <div className="text-xs font-medium mb-1 opacity-70">
-                                      {isUser ? 'User' : 'Assistant'}
-                                    </div>
-                                    {line.replace(/^(User:|AI:)\s*/, '')}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="text-sm text-gray-500 dark:text-gray-400 italic">No transcript available</p>
-                      )}
-                      
-                      {call.summary && (
-                        <div className="mt-3 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                          <h5 className="text-xs font-medium text-blue-900 dark:text-blue-100 mb-1">Summary</h5>
-                          <p className="text-sm text-blue-800 dark:text-blue-200">{call.summary}</p>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8">
-                  <MessageCircle className="w-12 h-12 text-gray-400 mx-auto mb-4" />
-                  <p className="text-gray-500 dark:text-gray-400">No conversation details available</p>
-                </div>
-              )}
             </div>
           </div>
         </div>

@@ -22,6 +22,7 @@ import { handleCallPolling, getUserUsageStats } from './handlers/callPolling';
 import { handleRecordingStream } from './handlers/recordingStream';
 import { handleConversations } from './handlers/conversations';
 import { handleContacts } from './handlers/contacts';
+import { handleUpdateContact } from './handlers/updateContact';
 import { handleVapiWebhook } from './handlers/vapiWebhook';
 
 import { updateVoiceAgent } from './handlers/updateVoiceAgent';
@@ -339,6 +340,18 @@ export default {
 		// Contacts endpoint - aggregated contact data from call records
 		if (url.pathname === '/api/contacts' && request.method === 'GET') {
 			const response = await handleContacts(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
+
+		// Update contact endpoint - update contact information
+		if (url.pathname.startsWith('/api/contacts/') && request.method === 'PUT') {
+			const response = await handleUpdateContact(request, env);
 			
 			// Add CORS headers to response
 			Object.entries(corsHeaders).forEach(([key, value]) => {
