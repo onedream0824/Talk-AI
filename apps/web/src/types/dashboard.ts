@@ -1,7 +1,7 @@
 // Dashboard-related type definitions
 
 // Define the types
-type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'contacts' | 'widget' | 'settings' | 'team';
+type DashboardSection = 'overview' | 'profile' | 'agent' | 'content' | 'conversations' | 'contacts' | 'widget' | 'settings' | 'team' | 'metrics';
 
 interface AgentSettings {
   id: string; // UUID voice_agent_id for new APIs

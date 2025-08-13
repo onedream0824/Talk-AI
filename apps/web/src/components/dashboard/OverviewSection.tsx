@@ -2,19 +2,21 @@ import React from 'react';
 import { 
   Bot, 
   MessageCircle, 
-  Globe, 
+  Users, 
   Clock, 
-  ChevronRight,
+  TrendingUp,
   RefreshCw,
-  Activity
+  Activity,
+  Building,
+  Contact
 } from 'lucide-react';
 import { useDashboard } from '../../contexts/DashboardContext';
-import { useOverviewStats } from '../../hooks/useDashboardHooks';
+import { useOrganizationStats } from '../../hooks/useOrganizationStats';
 import UsageBar from '../UsageBar';
 
 export default function OverviewSection() {
-  const { selectedAgent, agents } = useDashboard();
-  const { totalCalls, avgDuration, recentCalls, isLoading, refreshStats } = useOverviewStats();
+  const { agents, currentOrganization } = useDashboard();
+  const { stats, isLoading, error, refreshStats } = useOrganizationStats();
 
   // Format duration for display
   const formatDuration = (seconds: number) => {
@@ -42,40 +44,63 @@ export default function OverviewSection() {
   const getActivityDisplay = (conversation: any) => {
     switch (conversation.type) {
       case 'webCall':
-        return { icon: 'bg-blue-500', text: 'Web call completed' };
+        return { icon: 'bg-blue-500', text: 'Web call completed', agentDomain: conversation.agentDomain };
       case 'inboundPhoneCall':
-        return { icon: 'bg-green-500', text: 'Inbound call received' };
+        return { icon: 'bg-green-500', text: 'Inbound call received', agentDomain: conversation.agentDomain };
       case 'outboundPhoneCall':
-        return { icon: 'bg-purple-500', text: 'Outbound call made' };
+        return { icon: 'bg-purple-500', text: 'Outbound call made', agentDomain: conversation.agentDomain };
       default:
-        return { icon: 'bg-gray-500', text: 'Call completed' };
+        return { icon: 'bg-gray-500', text: 'Call completed', agentDomain: conversation.agentDomain };
     }
   };
 
-  // Show message if no agent is selected
-  if (!selectedAgent) {
+  // Format growth percentage
+  const formatGrowth = (growth: number) => {
+    const isPositive = growth > 0;
+    const isNegative = growth < 0;
+    const color = isPositive ? 'text-green-600' : isNegative ? 'text-red-600' : 'text-gray-600';
+    const icon = isPositive ? '↗' : isNegative ? '↘' : '→';
+    return { color, icon, text: `${icon} ${Math.abs(growth)}%` };
+  };
+
+  // Show loading state
+  if (isLoading) {
     return (
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
-        <Bot className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-purple-600 mx-auto mb-4"></div>
+        <p className="text-gray-600 dark:text-gray-400">Loading organization overview...</p>
+      </div>
+    );
+  }
+
+  // Show error state
+  if (error) {
+    return (
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-12 text-center">
+        <Activity className="w-12 h-12 text-red-400 mx-auto mb-4" />
         <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">
-          Select an Agent to View Overview
+          Unable to Load Overview
         </h3>
-        <p className="text-gray-600 dark:text-gray-400">
-          Use the agent selector in the header above to choose which agent's performance you want to view.
-        </p>
+        <p className="text-gray-600 dark:text-gray-400 mb-4">{error}</p>
+        <button
+          onClick={refreshStats}
+          className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+        >
+          Try Again
+        </button>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* Agent Context Header */}
+      {/* Organization Context Header */}
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Agent Overview</h3>
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Organization Overview</h3>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
-              Performance metrics and recent activity
+              High-level performance metrics across all agents
             </p>
           </div>
           <button
@@ -88,51 +113,29 @@ export default function OverviewSection() {
           </button>
         </div>
         
-        <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
-          <p className="text-sm text-blue-800 dark:text-blue-200">
-            <strong>Viewing overview for:</strong> {selectedAgent.domain}
-            <br />
-            <span className="text-blue-600 dark:text-blue-300">
-              Voice: {selectedAgent.voicePreference} • 
-              Status: <span className="capitalize">{selectedAgent.status}</span> • 
-              Plan: <span className="capitalize">{selectedAgent.plan}</span>
-            </span>
-          </p>
-        </div>
+
       </div>
 
       {/* Usage Bar */}
       <UsageBar showDetails={true} />
 
+      {/* Organization-wide Stats Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-          <div className="flex items-center">
-            <div className="p-3 rounded-lg bg-purple-100 dark:bg-purple-900/30">
-              <Bot className="w-6 h-6 text-purple-600 dark:text-purple-400" />
-            </div>
-            <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Status</p>
-              <p className="text-lg font-semibold text-green-600 dark:text-green-400 capitalize">
-                {selectedAgent.status || 'Unknown'}
-              </p>
-            </div>
-          </div>
-        </div>
-
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
             <div className="p-3 rounded-lg bg-blue-100 dark:bg-blue-900/30">
               <MessageCircle className="w-6 h-6 text-blue-600 dark:text-blue-400" />
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Conversations</p>
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Conversations</p>
               <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                {isLoading ? (
-                  <span className="animate-pulse">...</span>
-                ) : (
-                  totalCalls.toLocaleString()
-                )}
+                {stats ? stats.totalConversations.toLocaleString() : '...'}
               </p>
+              {stats && stats.conversationGrowth !== undefined && (
+                <p className={`text-xs mt-1 ${formatGrowth(stats.conversationGrowth).color}`}>
+                  {formatGrowth(stats.conversationGrowth).text} vs last month
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -140,11 +143,18 @@ export default function OverviewSection() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
             <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30">
-              <Globe className="w-6 h-6 text-green-600 dark:text-green-400" />
+              <Contact className="w-6 h-6 text-green-600 dark:text-green-400" />
             </div>
             <div className="ml-4">
-              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Domain</p>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">{selectedAgent.domain || 'Not Set'}</p>
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Contacts</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                {stats ? stats.totalContacts.toLocaleString() : '...'}
+              </p>
+              {stats && stats.contactGrowth !== undefined && (
+                <p className={`text-xs mt-1 ${formatGrowth(stats.contactGrowth).color}`}>
+                  {formatGrowth(stats.contactGrowth).text} vs last month
+                </p>
+              )}
             </div>
           </div>
         </div>
@@ -157,11 +167,27 @@ export default function OverviewSection() {
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Avg Duration</p>
               <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
-                {isLoading ? (
-                  <span className="animate-pulse">...</span>
-                ) : (
-                  avgDuration > 0 ? formatDuration(avgDuration) : 'No data'
-                )}
+                {stats ? formatDuration(stats.avgDurationAcrossAllAgents) : '...'}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Across all agents
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+          <div className="flex items-center">
+            <div className="p-3 rounded-lg bg-purple-100 dark:bg-purple-900/30">
+              <Bot className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+            </div>
+            <div className="ml-4">
+              <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Active Agents</p>
+              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+                {stats ? `${stats.activeAgents}/${stats.totalAgents}` : '...'}
+              </p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                Agents currently operational
               </p>
             </div>
           </div>
@@ -169,30 +195,23 @@ export default function OverviewSection() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Recent Activity - Organization Wide */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Recent Activity</h3>
           <div className="space-y-4">
-            {isLoading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map(i => (
-                  <div key={i} className="flex items-center space-x-3">
-                    <div className="w-2 h-2 bg-gray-300 rounded-full animate-pulse"></div>
-                    <div className="h-4 bg-gray-300 rounded animate-pulse flex-1"></div>
-                    <div className="h-3 bg-gray-300 rounded animate-pulse w-16"></div>
-                  </div>
-                ))}
-              </div>
-            ) : recentCalls.length > 0 ? (
-              recentCalls.slice(0, 3).map((conversation, index) => {
+            {stats?.recentConversations && stats.recentConversations.length > 0 ? (
+              stats.recentConversations.slice(0, 5).map((conversation, index) => {
                 const activity = getActivityDisplay(conversation);
                 return (
                   <div key={conversation.id || index} className="flex items-center space-x-3">
                     <div className={`w-2 h-2 ${activity.icon} rounded-full`}></div>
                     <span className="text-sm text-gray-600 dark:text-gray-400 flex-1">
                       {activity.text} • {formatDuration(conversation.duration || 0)}
+                      <br />
+                      <span className="text-xs text-gray-500">on {activity.agentDomain}</span>
                     </span>
                     <span className="text-xs text-gray-500 dark:text-gray-500">
-                      {formatTimeAgo(conversation.startedAt || conversation.createdAt)}
+                      {formatTimeAgo(conversation.timestamp)}
                     </span>
                   </div>
                 );
@@ -201,46 +220,55 @@ export default function OverviewSection() {
               <div className="text-center py-4">
                 <p className="text-sm text-gray-500 dark:text-gray-400">No recent activity</p>
                 <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                  Conversations will appear here once your assistant starts receiving calls
+                  Conversations from all agents will appear here
                 </p>
               </div>
             )}
           </div>
         </div>
 
+        {/* Agent Summary */}
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Quick Actions</h3>
+          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Agent Summary</h3>
           <div className="space-y-3">
-            <button 
-              onClick={() => window.open(selectedAgent.domain ? `https://${selectedAgent.domain}` : '#', '_blank')}
-              className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors"
-              disabled={!selectedAgent.domain}
-            >
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                {selectedAgent.domain ? 'Visit Your Website' : 'No Domain Set'}
-              </span>
-              <ChevronRight className="w-4 h-4 text-gray-400" />
-            </button>
-            <button 
-              onClick={() => {
-                const element = document.createElement('a');
-                element.href = `data:text/plain;charset=utf-8,${encodeURIComponent(selectedAgent.assistantId || 'No Assistant ID')}`;
-                element.download = 'assistant-id.txt';
-                element.click();
-              }}
-              className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors"
-              disabled={!selectedAgent.assistantId}
-            >
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Download Assistant ID</span>
-              <ChevronRight className="w-4 h-4 text-gray-400" />
-            </button>
-            <button 
-              onClick={() => refreshStats()}
-              className="w-full flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 hover:bg-gray-100 dark:hover:bg-gray-600 rounded-lg transition-colors"
-            >
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-300">Refresh Statistics</span>
-              <RefreshCw className="w-4 h-4 text-gray-400" />
-            </button>
+            {agents && agents.length > 0 ? (
+              agents.slice(0, 5).map((agent) => (
+                <div key={agent.agentId} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-700 rounded-lg">
+                  <div className="flex items-center space-x-3">
+                    <div className={`w-2 h-2 rounded-full ${
+                      agent.status === 'active' ? 'bg-green-500' : 
+                      agent.status === 'error' ? 'bg-red-500' : 'bg-gray-500'
+                    }`}></div>
+                    <div>
+                      <p className="text-sm font-medium text-gray-900 dark:text-gray-100">
+                        {agent.domain}
+                      </p>
+                      <p className="text-xs text-gray-500 dark:text-gray-400 capitalize">
+                        {agent.status}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-xs text-gray-500 dark:text-gray-400">
+                    {stats?.agentConversationCounts?.[agent.domain] || 0} conversations
+                  </span>
+                </div>
+              ))
+            ) : (
+              <div className="text-center py-4">
+                <p className="text-sm text-gray-500 dark:text-gray-400">No agents configured</p>
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                  Create your first agent to get started
+                </p>
+              </div>
+            )}
+            
+            {agents && agents.length > 5 && (
+              <div className="text-center pt-2">
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  +{agents.length - 5} more agents
+                </p>
+              </div>
+            )}
           </div>
         </div>
       </div>

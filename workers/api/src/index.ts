@@ -373,6 +373,19 @@ export default {
 			
 			return response;
 		}
+
+		// Organization stats endpoint
+		if (url.pathname === '/api/organization/stats' && request.method === 'GET') {
+			const { getOrganizationStats } = await import('./handlers/organizationStats');
+			const response = await getOrganizationStats(request, env);
+			
+			// Add CORS headers to response
+			Object.entries(corsHeaders).forEach(([key, value]) => {
+				response.headers.set(key, value);
+			});
+			
+			return response;
+		}
 		
 		// Vapi webhook endpoint - receives call events directly from Vapi
 		if (url.pathname === '/api/vapi-webhook' && request.method === 'POST') {

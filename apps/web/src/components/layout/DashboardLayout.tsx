@@ -66,6 +66,7 @@ export default function DashboardLayout({ children, title, section }: DashboardL
     if (pathname.startsWith('/dashboard/contacts')) return 'contacts';
     if (pathname.startsWith('/dashboard/team')) return 'team';
     if (pathname.startsWith('/dashboard/settings')) return 'settings';
+    if (pathname.startsWith('/dashboard/metrics')) return 'metrics';
     return 'overview';
   };
 
@@ -82,6 +83,7 @@ export default function DashboardLayout({ children, title, section }: DashboardL
     switch (activeSection) {
       case 'agent': return 'Voice Agent';
       case 'widget': return 'Widget Playground';
+      case 'metrics': return 'Metrics';
       default: return activeSection.charAt(0).toUpperCase() + activeSection.slice(1);
     }
   };
@@ -205,8 +207,8 @@ export default function DashboardLayout({ children, title, section }: DashboardL
                 {getPageTitle()}
               </h2>
               
-              {/* Agent Selector - Show only when there are multiple agents */}
-              {agents && agents.length > 1 && (
+              {/* Agent Selector - Show only for agent-specific sections */}
+              {agents && agents.length > 1 && ['agent', 'widget', 'content', 'conversations', 'contacts', 'metrics'].includes(activeSection) && (
                 <div className="relative">
                   <button
                     onClick={() => setAgentSelectorOpen(!agentSelectorOpen)}
