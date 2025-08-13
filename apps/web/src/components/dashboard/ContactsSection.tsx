@@ -30,7 +30,6 @@ import type { Contact, ContactSummary } from '../../types/dashboard';
 export default function ContactsSection() {
   const { selectedAgent } = useDashboard();
   const { session } = useAuth();
-  const { totalCalls } = useOverviewStats();
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [summary, setSummary] = useState<ContactSummary | null>(null);
@@ -43,6 +42,7 @@ export default function ContactsSection() {
   const [editableContact, setEditableContact] = useState<{name: string, email: string} | null>(null);
   const [isEdited, setIsEdited] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [agentTotalCalls, setAgentTotalCalls] = useState<number>(0);
 
   // Fetch contacts when component mounts or agent changes
   useEffect(() => {
@@ -74,6 +74,7 @@ export default function ContactsSection() {
       const data = await response.json();
       setContacts(data.contacts || []);
       setSummary(data.summary || null);
+      setAgentTotalCalls(data.totalCalls || 0);
     } catch (error) {
       console.error('Failed to fetch contacts:', error);
       // For now, use mock data if API fails
@@ -86,6 +87,7 @@ export default function ContactsSection() {
         inquiryTypes: {},
         sentimentBreakdown: {}
       });
+      setAgentTotalCalls(0);
     } finally {
       setIsLoading(false);
     }
@@ -385,7 +387,7 @@ export default function ContactsSection() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Contact Management</h3>
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Contact Management</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               Manage and track customer queries handled by your voice assistant
             </p>
@@ -394,7 +396,7 @@ export default function ContactsSection() {
             <button
               onClick={exportToCSV}
               disabled={contacts.length === 0}
-              className="flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-400 text-white font-medium rounded-lg transition-colors"
+              className="flex items-center px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:bg-gray-400 text-white font-medium rounded-lg transition-all duration-200"
             >
               <Download className="w-4 h-4 mr-2" />
               Export CSV
@@ -425,99 +427,71 @@ export default function ContactsSection() {
       {summary && (
         <div className="grid grid-cols-2 gap-4 mb-6">
           {/* Total Calls */}
-          <div className="bg-gradient-to-br from-white via-white to-purple-50/30 
-                         dark:from-gray-800 dark:via-gray-800 dark:to-purple-900/20 
-                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
-                         hover:shadow-md hover:border-purple-300/40 dark:hover:border-purple-600/40 
-                         transition-all duration-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <div className="p-2 bg-gradient-to-r from-purple-600 to-indigo-600 rounded-lg">
-                  <PhoneCall className="w-4 h-4 text-white" />
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Total Calls</p>
-                  <p className="text-xl font-bold bg-gradient-to-r from-purple-600 to-indigo-600 bg-clip-text text-transparent">
-                    {totalCalls}
-                  </p>
-                </div>
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+            <div className="flex items-center">
+              <div className="p-3 rounded-lg bg-blue-100 dark:bg-blue-900/30">
+                <PhoneCall className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Calls</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                  {agentTotalCalls}
+                </p>
               </div>
             </div>
           </div>
           
           {/* Contacts Captured */}
-          <div className="bg-gradient-to-br from-white via-white to-green-50/30 
-                         dark:from-gray-800 dark:via-gray-800 dark:to-green-900/20 
-                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
-                         hover:shadow-md hover:border-green-300/40 dark:hover:border-green-600/40 
-                         transition-all duration-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <div className="p-2 bg-gradient-to-r from-green-600 to-emerald-600 rounded-lg">
-                  <Users className="w-4 h-4 text-white" />
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Contacts Captured</p>
-                  <p className="text-xl font-bold bg-gradient-to-r from-green-600 to-emerald-600 bg-clip-text text-transparent">
-                    {contacts.filter(contact => contact.customer_name || contact.customer_email).length}
-                  </p>
-                </div>
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+            <div className="flex items-center">
+              <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30">
+                <Users className="w-5 h-5 text-green-600 dark:text-green-400" />
               </div>
-              <div className="text-right">
-                <span className="text-sm font-medium text-green-600 dark:text-green-400">
-                  {totalCalls > 0 ? Math.round((contacts.filter(contact => contact.customer_name || contact.customer_email).length / totalCalls) * 100) : 0}%
-                </span>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Contacts Captured</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                  {contacts.filter(contact => contact.customer_name || contact.customer_email).length}
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {agentTotalCalls > 0 ? Math.round((contacts.filter(contact => contact.customer_name || contact.customer_email).length / agentTotalCalls) * 100) : 0}% conversion rate
+                </p>
               </div>
             </div>
           </div>
           
           {/* Conversation Value */}
-          <div className="bg-gradient-to-br from-white via-white to-blue-50/30 
-                         dark:from-gray-800 dark:via-gray-800 dark:to-blue-900/20 
-                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
-                         hover:shadow-md hover:border-blue-300/40 dark:hover:border-blue-600/40 
-                         transition-all duration-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <div className="p-2 bg-gradient-to-r from-blue-600 to-cyan-600 rounded-lg">
-                  <MessageCircle className="w-4 h-4 text-white" />
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Avg. Duration</p>
-                  <p className="text-xl font-bold bg-gradient-to-r from-blue-600 to-cyan-600 bg-clip-text text-transparent">
-                    {contacts.length > 0 
-                      ? Math.round(contacts.reduce((sum, contact) => sum + contact.total_duration, 0) / contacts.length) 
-                      : 0}s
-                  </p>
-                </div>
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+            <div className="flex items-center">
+              <div className="p-3 rounded-lg bg-orange-100 dark:bg-orange-900/30">
+                <MessageCircle className="w-5 h-5 text-orange-600 dark:text-orange-400" />
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Avg. Duration</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                  {contacts.length > 0 
+                    ? Math.round(contacts.reduce((sum, contact) => sum + contact.total_duration, 0) / contacts.length) 
+                    : 0}s
+                </p>
               </div>
             </div>
           </div>
           
           {/* Lead Quality Score */}
-          <div className="bg-gradient-to-br from-white via-white to-orange-50/30 
-                         dark:from-gray-800 dark:via-gray-800 dark:to-orange-900/20 
-                         rounded-xl shadow-sm border border-gray-200/60 dark:border-gray-700/60 p-4 
-                         hover:shadow-md hover:border-orange-300/40 dark:hover:border-orange-600/40 
-                         transition-all duration-200">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center">
-                <div className="p-2 bg-gradient-to-r from-orange-600 to-amber-600 rounded-lg">
-                  <Zap className="w-4 h-4 text-white" />
-                </div>
-                <div className="ml-3">
-                  <p className="text-xs font-medium text-gray-600 dark:text-gray-400">Lead Quality</p>
-                  <p className="text-xl font-bold bg-gradient-to-r from-orange-600 to-amber-600 bg-clip-text text-transparent">
-                    {contacts.filter(contact => contact.sentiment === 'positive').length > 0 
-                      ? Math.round((contacts.filter(contact => contact.sentiment === 'positive').length / Math.max(contacts.length, 1)) * 100)
-                      : 0}%
-                  </p>
-                </div>
+          <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
+            <div className="flex items-center">
+              <div className="p-3 rounded-lg bg-purple-100 dark:bg-purple-900/30">
+                <Zap className="w-5 h-5 text-purple-600 dark:text-purple-400" />
               </div>
-              <div className="text-right">
-                <span className="text-sm font-medium text-orange-600 dark:text-orange-400">
-                  {contacts.filter(contact => contact.sentiment === 'positive').length}
-                </span>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Lead Quality</p>
+                <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
+                  {contacts.filter(contact => contact.sentiment === 'positive').length > 0 
+                    ? Math.round((contacts.filter(contact => contact.sentiment === 'positive').length / Math.max(contacts.length, 1)) * 100)
+                    : 0}%
+                </p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {contacts.filter(contact => contact.sentiment === 'positive').length} positive leads
+                </p>
               </div>
             </div>
           </div>
@@ -525,8 +499,7 @@ export default function ContactsSection() {
       )}
 
       {/* Filters */}
-      <div className="bg-gradient-to-r from-white to-gray-50/30 dark:from-gray-800 dark:to-gray-700/30 
-                     rounded-2xl shadow-lg border border-gray-200/60 dark:border-gray-700/60 p-6 mb-6">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-6">
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <div className="flex items-center space-x-2">

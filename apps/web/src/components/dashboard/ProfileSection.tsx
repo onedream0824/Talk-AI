@@ -92,7 +92,7 @@ export default function ProfileSection() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center mb-6">
           <User className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Personal Information</h3>
+          <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Personal Information</h2>
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -153,9 +153,9 @@ export default function ProfileSection() {
           <button
             onClick={handleSave}
             disabled={isSaving}
-            className={`font-medium py-2 px-4 rounded-lg transition-colors ${
+            className={`px-6 py-3 font-medium rounded-lg transition-all duration-200 ${
               !isSaving
-                ? 'bg-purple-600 hover:bg-purple-700 text-white'
+                ? 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white'
                 : 'bg-gray-300 dark:bg-gray-600 text-gray-500 dark:text-gray-400 cursor-not-allowed'
             }`}
           >

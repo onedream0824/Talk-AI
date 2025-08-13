@@ -187,7 +187,7 @@ export default function ConversationsSection() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Conversation History</h3>
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Conversation History</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               Click on any conversation to view the full transcript
             </p>
@@ -344,7 +344,7 @@ export default function ConversationsSection() {
             <button
               onClick={loadMore}
               disabled={isLoading}
-              className="w-full bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center justify-center"
+              className="w-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 disabled:bg-purple-400 text-white font-medium py-3 px-6 rounded-lg transition-all duration-200 flex items-center justify-center"
             >
               {isLoading ? (
                 <>

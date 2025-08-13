@@ -84,7 +84,7 @@ export default function OverviewSection() {
         <p className="text-gray-600 dark:text-gray-400 mb-4">{error}</p>
         <button
           onClick={refreshStats}
-          className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors"
+          className="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200"
         >
           Try Again
         </button>
@@ -98,7 +98,7 @@ export default function OverviewSection() {
       <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <div className="flex items-center justify-between mb-4">
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Organization Overview</h3>
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Organization Overview</h2>
             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
               High-level performance metrics across all agents
             </p>
@@ -106,14 +106,11 @@ export default function OverviewSection() {
           <button
             onClick={refreshStats}
             disabled={isLoading}
-            className="flex items-center px-3 py-2 text-sm text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100 border border-gray-200 dark:border-gray-700 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+            className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100"
           >
-            <RefreshCw className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-            Refresh
+            <RefreshCw className={`w-5 h-5 ${isLoading ? 'animate-spin' : ''}`} />
           </button>
         </div>
-        
-
       </div>
 
       {/* Usage Bar */}
@@ -124,11 +121,11 @@ export default function OverviewSection() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
             <div className="p-3 rounded-lg bg-blue-100 dark:bg-blue-900/30">
-              <MessageCircle className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+              <MessageCircle className="w-5 h-5 text-blue-600 dark:text-blue-400" />
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Conversations</p>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
                 {stats ? stats.totalConversations.toLocaleString() : '...'}
               </p>
               {stats && stats.conversationGrowth !== undefined && (
@@ -143,11 +140,11 @@ export default function OverviewSection() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
             <div className="p-3 rounded-lg bg-green-100 dark:bg-green-900/30">
-              <Contact className="w-6 h-6 text-green-600 dark:text-green-400" />
+              <Contact className="w-5 h-5 text-green-600 dark:text-green-400" />
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Total Contacts</p>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
                 {stats ? stats.totalContacts.toLocaleString() : '...'}
               </p>
               {stats && stats.contactGrowth !== undefined && (
@@ -162,11 +159,11 @@ export default function OverviewSection() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
             <div className="p-3 rounded-lg bg-orange-100 dark:bg-orange-900/30">
-              <Clock className="w-6 h-6 text-orange-600 dark:text-orange-400" />
+              <Clock className="w-5 h-5 text-orange-600 dark:text-orange-400" />
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Avg Duration</p>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
                 {stats ? formatDuration(stats.avgDurationAcrossAllAgents) : '...'}
               </p>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
@@ -179,11 +176,11 @@ export default function OverviewSection() {
         <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6">
           <div className="flex items-center">
             <div className="p-3 rounded-lg bg-purple-100 dark:bg-purple-900/30">
-              <Bot className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+              <Bot className="w-5 h-5 text-purple-600 dark:text-purple-400" />
             </div>
             <div className="ml-4">
               <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Active Agents</p>
-              <p className="text-lg font-semibold text-gray-900 dark:text-gray-100">
+              <p className="text-2xl font-bold text-gray-900 dark:text-gray-100">
                 {stats ? `${stats.activeAgents}/${stats.totalAgents}` : '...'}
               </p>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">

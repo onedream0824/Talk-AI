@@ -133,11 +133,29 @@ export async function handleContacts(request: Request, env: Env): Promise<Respon
           resolvedQueries: 0,
           inquiryTypes: {},
           sentimentBreakdown: {}
-        }
+        },
+        totalCalls: 0
       }), {
         status: 500,
         headers: { 'Content-Type': 'application/json' }
       });
+    }
+
+    // Get total call count for this agent (including calls without contact info)
+    let totalCallsQuery = supabase
+      .from('call_records')
+      .select('id', { count: 'exact', head: true });
+    
+    if (voiceAgentId) {
+      totalCallsQuery = totalCallsQuery.eq('voice_agent_id', voiceAgentId);
+    } else if (agentId) {
+      totalCallsQuery = totalCallsQuery.eq('agent_id', agentId);
+    }
+    
+    const { count: totalCalls, error: countError } = await totalCallsQuery;
+    
+    if (countError) {
+      console.error('Error getting total calls count:', countError);
     }
     
     // Verify user has access to these contacts (through organization membership)
@@ -235,6 +253,7 @@ export async function handleContacts(request: Request, env: Env): Promise<Respon
       contacts,
       summary,
       totalCount: contacts.length,
+      totalCalls: totalCalls || 0,
       agentInfo: callRecords?.[0]?.voice_agents ? {
         domain: callRecords[0].voice_agents.domain,
         voicePreference: callRecords[0].voice_agents.voice_preference
@@ -257,7 +276,8 @@ export async function handleContacts(request: Request, env: Env): Promise<Respon
         resolvedQueries: 0,
         inquiryTypes: {},
         sentimentBreakdown: {}
-      }
+      },
+      totalCalls: 0
     }), {
       status: 500,
       headers: { 'Content-Type': 'application/json' }

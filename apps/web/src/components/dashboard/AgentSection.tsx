@@ -78,7 +78,7 @@ export default function AgentSection() {
         </p>
         <button
           onClick={() => setShowCreateModal(true)}
-          className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center mx-auto"
+          className="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200 flex items-center mx-auto"
         >
           <Plus className="w-5 h-5 mr-2" />
           Create Your First Agent
@@ -101,7 +101,7 @@ export default function AgentSection() {
         {agentLimitInfo?.canCreateMore && (
           <button
             onClick={() => setShowCreateModal(true)}
-            className="px-6 py-3 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors flex items-center mx-auto"
+            className="px-6 py-3 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200 flex items-center mx-auto"
           >
             <Plus className="w-5 h-5 mr-2" />
             Create New Agent
@@ -119,7 +119,7 @@ export default function AgentSection() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center">
             <Bot className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-2" />
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
+            <h2 className="text-2xl font-bold text-gray-900 dark:text-gray-100">
               Voice Agent Configuration
             </h2>
           </div>
