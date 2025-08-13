@@ -163,12 +163,21 @@ export async function checkUsageNotifications(
     const usagePercentage = Number(usage.usage_percentage || 0);
     const currentMonth = new Date().toISOString().slice(0, 7);
 
-    // Get organization admin emails
-    const { data: admins } = await supabase
+    // Get organization admin and owner emails - manual join approach
+    const { data: memberIds } = await supabase
       .from('organization_members')
-      .select('user_profiles!organization_members_user_id_fkey(email)')
+      .select('user_id')
       .eq('organization_id', organizationId)
-      .eq('role', 'admin');
+      .in('role', ['admin', 'owner']);
+
+    if (!memberIds?.length) return;
+
+    // Get emails for these user IDs
+    const userIds = memberIds.map(m => m.user_id);
+    const { data: admins } = await supabase
+      .from('user_profiles')
+      .select('email')
+      .in('id', userIds);
 
     if (!admins?.length) return;
 
@@ -197,9 +206,9 @@ export async function checkUsageNotifications(
 
     // Send notification email to admins
     for (const admin of admins) {
-      if (admin.user_profiles?.email) {
+      if (admin.email) {
         await sendUsageNotificationEmail(
-          admin.user_profiles.email,
+          admin.email,
           notificationLevel,
           Math.round(usage.total_minutes),
           usage.minute_limit,
@@ -303,7 +312,8 @@ async function sendUsageNotificationEmail(
     });
 
     if (!response.ok) {
-      throw new Error(`SendGrid API error: ${response.status}`);
+      const errorBody = await response.text();
+      throw new Error(`SendGrid API error: ${response.status} - ${errorBody}`);
     }
 
     console.log(`📧 Usage notification email sent to ${adminEmail}`);
