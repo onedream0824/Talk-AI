@@ -7,7 +7,10 @@ import {
   Settings,
   ExternalLink,
   AlertCircle,
-  Bot
+  Bot,
+  X,
+  FileText,
+  Upload
 } from 'lucide-react';
 import { useDashboard } from '../../contexts/DashboardContext';
 import { useAgentSettings } from '../../hooks/useDashboardHooks';
@@ -339,16 +342,19 @@ export default function AgentSection() {
 function CreateAgentModal({ onClose }: { onClose: () => void }) {
   const { user, session } = useAuth();
   const { currentOrganization, loadAgentSettings } = useDashboard();
+  const [creationMethod, setCreationMethod] = useState<'choose' | 'scrape' | 'upload'>('choose');
   const [isCreating, setIsCreating] = useState(false);
   const [isScrapingContent, setIsScrapingContent] = useState(false);
+  const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [formData, setFormData] = useState({
     domain: '',
     voicePreference: 'Emma',
     firstMessage: 'Hello! How can I help you today?',
     businessName: ''
   });
+  const [uploadedFiles, setUploadedFiles] = useState<FileList | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleScrapeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsCreating(true);
     setIsScrapingContent(true);
@@ -369,6 +375,62 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
       console.log('✅ Content scraped successfully, length:', scrapedContent.length);
       setIsScrapingContent(false);
 
+      await createAgent(scrapedContent, 'scraping');
+    } catch (error) {
+      console.error('Error scraping content:', error);
+      alert('Error scraping website: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setIsCreating(false);
+      setIsScrapingContent(false);
+    }
+  };
+
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!uploadedFiles || uploadedFiles.length === 0) {
+      alert('Please select at least one file to upload');
+      return;
+    }
+
+    setIsCreating(true);
+    setIsUploadingFiles(true);
+
+    try {
+      // Process uploaded files
+      console.log('📁 Processing uploaded files...');
+      let combinedContent = '';
+      
+      for (let i = 0; i < uploadedFiles.length; i++) {
+        const file = uploadedFiles[i];
+        console.log(`📄 Processing file: ${file.name}`);
+        
+        if (file.type === 'text/plain' || file.name.endsWith('.txt') || file.name.endsWith('.md')) {
+          const text = await file.text();
+          combinedContent += `\n\n--- ${file.name} ---\n${text}`;
+        } else {
+          console.warn(`⚠️ Skipping unsupported file type: ${file.name}`);
+        }
+      }
+
+      if (!combinedContent.trim()) {
+        throw new Error('No valid text content found in uploaded files');
+      }
+
+      console.log('✅ Files processed successfully, total content length:', combinedContent.length);
+      setIsUploadingFiles(false);
+
+      await createAgent(combinedContent, 'upload');
+    } catch (error) {
+      console.error('Error processing files:', error);
+      alert('Error processing files: ' + (error instanceof Error ? error.message : 'Unknown error'));
+      setIsCreating(false);
+      setIsUploadingFiles(false);
+    }
+  };
+
+  const createAgent = async (content: string, contentSource: 'scraping' | 'upload') => {
+    try {
+
       // Use the session from AuthProvider (already available)
       console.log('🔑 Using existing user session...');
       
@@ -378,23 +440,23 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
       }
 
       console.log('✅ Session available, token length:', session.access_token.length);
-      console.log('📡 Creating agent with scraped content...');
+      console.log(`📡 Creating agent with ${contentSource} content...`);
       
       const requestPayload = {
-        domain: formData.domain.trim(),
+        domain: contentSource === 'scraping' ? formData.domain.trim() : `${formData.businessName.toLowerCase().replace(/[^a-z0-9]/g, '')}.ai`,
         voicePreference: formData.voicePreference,
         firstMessage: formData.firstMessage.trim(),
-        scrapedContent: scrapedContent,
+        scrapedContent: content,
         plan: currentOrganization?.subscription_tier || 'starter',
         userEmail: user?.email || '',
         userName: formData.businessName.trim(),
-        contentSource: 'scraping', // Dashboard always scrapes content
-        creationContext: 'dashboard' // Distinguish from onboarding flow
+        contentSource: contentSource,
+        creationContext: 'dashboard'
       };
 
       console.log('📡 Making API request with payload:', {
         ...requestPayload,
-        scrapedContent: `${scrapedContent.length} characters`
+        scrapedContent: `${content.length} characters`
       });
 
       const response = await fetch('/api/create-voice-agent', {
@@ -426,12 +488,13 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
     } finally {
       setIsCreating(false);
       setIsScrapingContent(false);
+      setIsUploadingFiles(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center z-[9999]">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-md w-full mx-4 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9999]">
+      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-lg w-full mx-4 max-h-[90vh] overflow-y-auto">
         <div className="p-6">
           <div className="flex items-center justify-between mb-6">
             <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Create New Agent</h3>
@@ -439,11 +502,50 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
               onClick={onClose}
               className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             >
-              ✕
+              <X className="w-5 h-5" />
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {creationMethod === 'choose' && (
+            <div className="space-y-4">
+              <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+                Choose how you'd like to create your voice agent:
+              </p>
+              
+              <div className="grid grid-cols-1 gap-4">
+                {/* Website Scraping Option */}
+                <button
+                  onClick={() => setCreationMethod('scrape')}
+                  className="p-4 border-2 border-gray-200 dark:border-gray-700 rounded-lg hover:border-purple-300 dark:hover:border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-all duration-200 text-left group"
+                >
+                  <div className="flex items-center mb-2">
+                    <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3" />
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-100">Scrape Website</h4>
+                  </div>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Automatically extract information from your website to train the agent
+                  </p>
+                </button>
+
+                {/* Knowledge Upload Option */}
+                <button
+                  onClick={() => setCreationMethod('upload')}
+                  className="p-4 border-2 border-gray-200 dark:border-gray-700 rounded-lg hover:border-purple-300 dark:hover:border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-all duration-200 text-left group"
+                >
+                  <div className="flex items-center mb-2">
+                    <FileText className="w-5 h-5 text-purple-600 dark:text-purple-400 mr-3" />
+                    <h4 className="font-semibold text-gray-900 dark:text-gray-100">Upload Knowledge</h4>
+                  </div>
+                  <p className="text-sm text-gray-600 dark:text-gray-400">
+                    Upload text files, documents, or knowledge base content to train the agent
+                  </p>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {creationMethod === 'scrape' && (
+            <form onSubmit={handleScrapeSubmit} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
                 Business Name
@@ -500,30 +602,132 @@ function CreateAgentModal({ onClose }: { onClose: () => void }) {
               />
             </div>
 
-            <div className="flex space-x-3 pt-4">
-              <button
-                type="button"
-                onClick={onClose}
-                className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={isCreating}
-                className="flex-1 px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center"
-              >
-                {isCreating ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
-                    {isScrapingContent ? 'Scraping website...' : 'Creating agent...'}
-                  </>
-                ) : (
-                  'Create Agent'
-                )}
-              </button>
-            </div>
-          </form>
+              <div className="flex space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setCreationMethod('choose')}
+                  className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreating}
+                  className="flex-1 px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                >
+                  {isCreating ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      {isScrapingContent ? 'Scraping website...' : 'Creating agent...'}
+                    </>
+                  ) : (
+                    'Create Agent'
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {creationMethod === 'upload' && (
+            <form onSubmit={handleUploadSubmit} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Business Name
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formData.businessName}
+                  onChange={(e) => setFormData({ ...formData, businessName: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  placeholder="Your Business Name"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Knowledge Files
+                </label>
+                <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-6 text-center hover:border-purple-400 dark:hover:border-purple-500 transition-colors">
+                  <Upload className="w-8 h-8 text-gray-400 mx-auto mb-2" />
+                  <p className="text-sm text-gray-600 dark:text-gray-400 mb-2">
+                    Upload text files (.txt, .md) containing your knowledge base
+                  </p>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".txt,.md,text/plain,text/markdown"
+                    onChange={(e) => setUploadedFiles(e.target.files)}
+                    className="hidden"
+                    id="knowledge-files"
+                  />
+                  <label
+                    htmlFor="knowledge-files"
+                    className="px-4 py-2 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors cursor-pointer inline-block"
+                  >
+                    Choose Files
+                  </label>
+                  {uploadedFiles && uploadedFiles.length > 0 && (
+                    <div className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+                      {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''} selected
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  Voice Preference
+                </label>
+                <select
+                  value={formData.voicePreference}
+                  onChange={(e) => setFormData({ ...formData, voicePreference: e.target.value })}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                >
+                  <option value="emma">Emma (Professional Female)</option>
+                  <option value="james">James (Professional Male)</option>
+                  <option value="sarah">Sarah (Friendly Female)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                  First Message
+                </label>
+                <textarea
+                  value={formData.firstMessage}
+                  onChange={(e) => setFormData({ ...formData, firstMessage: e.target.value })}
+                  rows={3}
+                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  placeholder="Hello! How can I help you today?"
+                />
+              </div>
+
+              <div className="flex space-x-3 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setCreationMethod('choose')}
+                  className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreating || !uploadedFiles || uploadedFiles.length === 0}
+                  className="flex-1 px-4 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center"
+                >
+                  {isCreating ? (
+                    <>
+                      <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                      {isUploadingFiles ? 'Processing files...' : 'Creating agent...'}
+                    </>
+                  ) : (
+                    'Create Agent'
+                  )}
+                </button>
+              </div>
+            </form>
+          )}
         </div>
       </div>
     </div>

@@ -15,7 +15,9 @@ import {
   Loader,
   Save,
   X,
-  ExternalLink
+  ExternalLink,
+  Upload,
+  Type
 } from 'lucide-react';
 import { useAuth } from '../AuthProvider';
 import { useDashboard } from '../../contexts/DashboardContext';
@@ -53,6 +55,9 @@ export default function ContentSection() {
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingPage, setEditingPage] = useState<ContentPage | null>(null);
   const [selectedPage, setSelectedPage] = useState<ContentPage | null>(null);
+  const [contentMethod, setContentMethod] = useState<'choose' | 'text' | 'upload'>('choose');
+  const [uploadedFiles, setUploadedFiles] = useState<FileList | null>(null);
+  const [isProcessingFiles, setIsProcessingFiles] = useState(false);
   
   // Simplified form state
   const [formData, setFormData] = useState({
@@ -123,6 +128,64 @@ export default function ContentSection() {
       setError(err instanceof Error ? err.message : 'Failed to load content');
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Handle file upload content creation
+  const handleFileUpload = async () => {
+    if (!uploadedFiles || uploadedFiles.length === 0) {
+      setError('Please select at least one file to upload');
+      return;
+    }
+
+    setIsProcessingFiles(true);
+    try {
+      // Process uploaded files
+      console.log('📁 Processing uploaded files...');
+      let combinedContent = '';
+      let combinedTitle = '';
+      
+      for (let i = 0; i < uploadedFiles.length; i++) {
+        const file = uploadedFiles[i];
+        console.log(`📄 Processing file: ${file.name}`);
+        
+        if (file.type === 'text/plain' || file.name.endsWith('.txt') || file.name.endsWith('.md')) {
+          const text = await file.text();
+          
+          // If no title set yet, use first file name
+          if (!combinedTitle) {
+            combinedTitle = file.name.replace(/\.[^/.]+$/, ''); // Remove file extension
+          }
+          
+          combinedContent += `\n\n--- ${file.name} ---\n${text}`;
+        } else {
+          console.warn(`⚠️ Skipping unsupported file type: ${file.name}`);
+        }
+      }
+
+      if (!combinedContent.trim()) {
+        throw new Error('No valid text content found in uploaded files');
+      }
+
+      // Auto-populate form with processed content
+      const slug = generateSlug(combinedTitle);
+      setFormData(prev => ({
+        ...prev,
+        title: combinedTitle,
+        slug: slug,
+        path: `/${slug}`,
+        content: combinedContent.trim(),
+        content_type: 'text',
+        source_type: 'uploaded' as any
+      }));
+
+      console.log('✅ Files processed successfully, total content length:', combinedContent.length);
+      setContentMethod('text'); // Switch to text view to show the processed content
+    } catch (err) {
+      console.error('Error processing files:', err);
+      setError(err instanceof Error ? err.message : 'Failed to process files');
+    } finally {
+      setIsProcessingFiles(false);
     }
   };
 
@@ -240,6 +303,9 @@ export default function ContentSection() {
       excerpt: '',
       status: 'active'
     });
+    setContentMethod('choose');
+    setUploadedFiles(null);
+    setIsProcessingFiles(false);
   };
 
   // Handle edit
@@ -254,6 +320,7 @@ export default function ContentSection() {
       excerpt: page.excerpt || '',
       status: page.status
     });
+    setContentMethod('text'); // Always go to text editor for editing
     setShowCreateModal(true);
   };
 
@@ -557,9 +624,9 @@ export default function ContentSection() {
         </div>
       </div>
 
-      {/* Simplified Create/Edit Modal */}
+      {/* Create/Edit Content Modal */}
       {showCreateModal && (
-        <div className="fixed inset-0 bg-white bg-opacity-70 flex items-center justify-center z-[9999] p-4">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[9999] p-4">
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl max-w-4xl w-full max-h-[95vh] overflow-hidden">
             <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
               <h3 className="text-xl font-semibold text-gray-900 dark:text-gray-100">
@@ -576,129 +643,250 @@ export default function ContentSection() {
                 <X className="w-6 h-6" />
               </button>
             </div>
-            
-            <div className="p-6 overflow-y-auto" style={{ maxHeight: 'calc(95vh - 180px)' }}>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Left Column - Basic Info */}
-                <div className="space-y-4">
+
+            {/* Choice Screen for New Content */}
+            {!editingPage && contentMethod === 'choose' && (
+              <div className="p-6">
+                <p className="text-sm text-gray-600 dark:text-gray-400 mb-6">
+                  Choose how you'd like to add content:
+                </p>
+                
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Plain Text Input Option */}
+                  <button
+                    onClick={() => setContentMethod('text')}
+                    className="p-6 border-2 border-gray-200 dark:border-gray-700 rounded-lg hover:border-purple-300 dark:hover:border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-all duration-200 text-left group"
+                  >
+                    <div className="flex items-center mb-3">
+                      <Type className="w-6 h-6 text-purple-600 dark:text-purple-400 mr-3" />
+                      <h4 className="font-semibold text-gray-900 dark:text-gray-100">Plain Text Input</h4>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Manually enter your content using our built-in text editor with support for plain text, Markdown, or HTML
+                    </p>
+                  </button>
+
+                  {/* File Upload Option */}
+                  <button
+                    onClick={() => setContentMethod('upload')}
+                    className="p-6 border-2 border-gray-200 dark:border-gray-700 rounded-lg hover:border-purple-300 dark:hover:border-purple-600 hover:bg-purple-50 dark:hover:bg-purple-900/20 transition-all duration-200 text-left group"
+                  >
+                    <div className="flex items-center mb-3">
+                      <Upload className="w-6 h-6 text-purple-600 dark:text-purple-400 mr-3" />
+                      <h4 className="font-semibold text-gray-900 dark:text-gray-100">Upload Files</h4>
+                    </div>
+                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                      Upload text files (.txt, .md) containing your knowledge base or documentation content
+                    </p>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* File Upload Interface */}
+            {contentMethod === 'upload' && (
+              <div className="p-6">
+                <div className="space-y-6">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Page Title *
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+                      Upload Content Files
                     </label>
-                    <input
-                      type="text"
-                      value={formData.title}
-                      onChange={(e) => {
-                        const title = e.target.value;
-                        setFormData(prev => ({
-                          ...prev,
-                          title,
-                          slug: generateSlug(title)
-                        }));
-                      }}
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                      placeholder="e.g., Homepage, About Us, FAQ"
-                    />
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      URL Path *
-                    </label>
-                    <input
-                      type="text"
-                      value={formData.path}
-                      onChange={(e) => setFormData(prev => ({ ...prev, path: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                      placeholder="e.g., /, /about, /contact"
-                    />
-                  </div>
-                  
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                      Short Description
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={formData.excerpt}
-                      onChange={(e) => setFormData(prev => ({ ...prev, excerpt: e.target.value }))}
-                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                      placeholder="Brief description of this content..."
-                    />
-                  </div>
-                  
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Content Type
-                      </label>
-                      <select
-                        value={formData.content_type}
-                        onChange={(e) => setFormData(prev => ({ ...prev, content_type: e.target.value as any }))}
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    <div className="border-2 border-dashed border-gray-300 dark:border-gray-600 rounded-lg p-8 text-center hover:border-purple-400 dark:hover:border-purple-500 transition-colors">
+                      <Upload className="w-12 h-12 text-gray-400 mx-auto mb-4" />
+                      <p className="text-lg font-medium text-gray-900 dark:text-gray-100 mb-2">
+                        Upload your content files
+                      </p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 mb-4">
+                        Select text files (.txt, .md) containing your knowledge base content
+                      </p>
+                      <input
+                        type="file"
+                        multiple
+                        accept=".txt,.md,text/plain,text/markdown"
+                        onChange={(e) => setUploadedFiles(e.target.files)}
+                        className="hidden"
+                        id="content-files"
+                      />
+                      <label
+                        htmlFor="content-files"
+                        className="px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg cursor-pointer inline-block transition-colors"
                       >
-                        <option value="text">Plain Text</option>
-                        <option value="markdown">Markdown</option>
-                        <option value="html">HTML</option>
-                      </select>
+                        Choose Files
+                      </label>
+                      {uploadedFiles && uploadedFiles.length > 0 && (
+                        <div className="mt-4">
+                          <p className="text-sm font-medium text-gray-900 dark:text-gray-100 mb-2">
+                            {uploadedFiles.length} file{uploadedFiles.length > 1 ? 's' : ''} selected:
+                          </p>
+                          <div className="space-y-1">
+                            {Array.from(uploadedFiles).map((file, index) => (
+                              <p key={index} className="text-xs text-gray-600 dark:text-gray-400">
+                                📄 {file.name} ({(file.size / 1024).toFixed(1)} KB)
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-4">
+                    <button
+                      onClick={() => setContentMethod('choose')}
+                      className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                    >
+                      Back
+                    </button>
+                    <button
+                      onClick={handleFileUpload}
+                      disabled={!uploadedFiles || uploadedFiles.length === 0 || isProcessingFiles}
+                      className="px-6 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+                    >
+                      {isProcessingFiles ? (
+                        <>
+                          <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white mr-2"></div>
+                          Processing...
+                        </>
+                      ) : (
+                        'Process Files'
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Text Editor Interface */}
+            {contentMethod === 'text' && (
+              <>
+                <div className="p-6 overflow-y-auto" style={{ maxHeight: 'calc(95vh - 180px)' }}>
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    {/* Left Column - Basic Info */}
+                    <div className="space-y-4">
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          Page Title *
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.title}
+                          onChange={(e) => {
+                            const title = e.target.value;
+                            setFormData(prev => ({
+                              ...prev,
+                              title,
+                              slug: generateSlug(title)
+                            }));
+                          }}
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                          placeholder="e.g., Homepage, About Us, FAQ"
+                        />
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          URL Path *
+                        </label>
+                        <input
+                          type="text"
+                          value={formData.path}
+                          onChange={(e) => setFormData(prev => ({ ...prev, path: e.target.value }))}
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                          placeholder="e.g., /, /about, /contact"
+                        />
+                      </div>
+                      
+                      <div>
+                        <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                          Short Description
+                        </label>
+                        <textarea
+                          rows={3}
+                          value={formData.excerpt}
+                          onChange={(e) => setFormData(prev => ({ ...prev, excerpt: e.target.value }))}
+                          className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                          placeholder="Brief description of this content..."
+                        />
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Content Type
+                          </label>
+                          <select
+                            value={formData.content_type}
+                            onChange={(e) => setFormData(prev => ({ ...prev, content_type: e.target.value as any }))}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                          >
+                            <option value="text">Plain Text</option>
+                            <option value="markdown">Markdown</option>
+                            <option value="html">HTML</option>
+                          </select>
+                        </div>
+                        
+                        <div>
+                          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                            Status
+                          </label>
+                          <select
+                            value={formData.status}
+                            onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as any }))}
+                            className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                          >
+                            <option value="active">Active</option>
+                            <option value="draft">Draft</option>
+                            <option value="archived">Archived</option>
+                          </select>
+                        </div>
+                      </div>
                     </div>
                     
+                    {/* Right Column - Content */}
                     <div>
                       <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                        Status
+                        Content *
                       </label>
-                      <select
-                        value={formData.status}
-                        onChange={(e) => setFormData(prev => ({ ...prev, status: e.target.value as any }))}
-                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
-                      >
-                        <option value="active">Active</option>
-                        <option value="draft">Draft</option>
-                        <option value="archived">Archived</option>
-                      </select>
+                      <textarea
+                        rows={15}
+                        value={formData.content}
+                        onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
+                        className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono text-sm"
+                        placeholder="Enter your content here..."
+                      />
+                      <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        {formData.content.length} characters
+                      </p>
                     </div>
                   </div>
                 </div>
                 
-                {/* Right Column - Content */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                    Content *
-                  </label>
-                  <textarea
-                    rows={15}
-                    value={formData.content}
-                    onChange={(e) => setFormData(prev => ({ ...prev, content: e.target.value }))}
-                    className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 font-mono text-sm"
-                    placeholder="Enter your content here..."
-                  />
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                    {formData.content.length} characters
-                  </p>
+                <div className="flex items-center justify-between p-6 border-t border-gray-200 dark:border-gray-700">
+                  <button
+                    onClick={() => {
+                      if (editingPage) {
+                        setShowCreateModal(false);
+                        setEditingPage(null);
+                        resetForm();
+                      } else {
+                        setContentMethod('choose');
+                      }
+                    }}
+                    className="px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                  >
+                    {editingPage ? 'Cancel' : 'Back'}
+                  </button>
+                  <button
+                    onClick={saveContentPage}
+                    disabled={!formData.title || !formData.path || !formData.content || !session?.access_token}
+                    className="flex items-center px-6 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium rounded-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    <Save className="w-4 h-4 mr-2" />
+                    {editingPage ? 'Update' : 'Save'}
+                  </button>
                 </div>
-              </div>
-            </div>
-            
-            <div className="flex items-center justify-end space-x-3 p-6 border-t border-gray-200 dark:border-gray-700">
-              <button
-                onClick={() => {
-                  setShowCreateModal(false);
-                  setEditingPage(null);
-                  resetForm();
-                }}
-                className="px-4 py-2 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={saveContentPage}
-                disabled={!formData.title || !formData.path || !formData.content || !session?.access_token}
-                className="flex items-center px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
-              >
-                <Save className="w-4 h-4 mr-2" />
-                {editingPage ? 'Update' : 'Save'}
-              </button>
-            </div>
+              </>
+            )}
           </div>
         </div>
       )}
