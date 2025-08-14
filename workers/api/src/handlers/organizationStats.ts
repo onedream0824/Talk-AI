@@ -5,6 +5,10 @@ interface OrganizationStatsResponse {
   minuteLimit: number;
   usagePercentage: number;
   subscriptionPlan: string;
+  // Credit system fields
+  actualMinutes?: number;
+  usageCredit?: number;
+  netMinutes?: number;
   totalConversations: number;
   totalContacts: number;
   avgDurationAcrossAllAgents: number;
@@ -72,7 +76,9 @@ export async function getOrganizationStats(request: Request, env: any): Promise<
     }
 
     const organizationId = orgMember.organization_id;
-    const organization = orgMember.organizations;
+    const organization = Array.isArray(orgMember.organizations) 
+      ? orgMember.organizations[0] 
+      : orgMember.organizations;
 
     console.log('📊 [OrganizationStats] Organization:', { 
       id: organizationId, 
@@ -252,10 +258,14 @@ export async function getOrganizationStats(request: Request, env: any): Promise<
 
     // Format response
     const response: OrganizationStatsResponse = {
-      totalMinutes: usageData?.total_minutes || 0,
+      totalMinutes: usageData?.total_minutes || 0, // This is now net minutes
       minuteLimit: organization.minute_limit || 0,
-      usagePercentage: usageData?.usage_percentage || 0,
+      usagePercentage: usageData?.usage_percentage || 0, // Based on net minutes
       subscriptionPlan: organization.subscription_tier,
+      // Credit system fields
+      actualMinutes: usageData?.actual_minutes || 0,
+      usageCredit: usageData?.usage_credit || 0,
+      netMinutes: usageData?.net_minutes || 0,
       totalConversations,
       totalContacts,
       avgDurationAcrossAllAgents,

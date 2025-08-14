@@ -3,9 +3,20 @@
   "private": true,
   "workspaces": [
     "apps/web",
+    "apps/admin",
     "workers/api",
+    "workers/admin-api",
     "shared"
   ],
+  "scripts": {
+    "dev": "npm run dev:web",
+    "dev:web": "cd apps/web && npm run dev",
+    "dev:admin": "cd apps/admin && npm run dev",
+    "dev:api": "cd workers/api && npm run dev",
+    "dev:admin-api": "cd workers/admin-api && npm run dev",
+    "build:admin": "cd apps/admin && npm run build",
+    "build:admin-api": "cd workers/admin-api && wrangler deploy"
+  },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.1",
     "@vapi-ai/web": "^2.3.8",

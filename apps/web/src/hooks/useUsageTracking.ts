@@ -6,6 +6,10 @@ interface UsageData {
   minuteLimit: number;
   usagePercentage: number;
   subscriptionPlan: 'starter' | 'growth' | 'pro';
+  // Credit system fields
+  actualMinutes?: number;
+  usageCredit?: number;
+  netMinutes?: number;
   agentUsage?: Array<{
     agentId: string;
     agentName: string;

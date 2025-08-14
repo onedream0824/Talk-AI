@@ -1,0 +1,22 @@
+name = "talkai-admin-api"
+main = "src/index.ts"
+compatibility_date = "2024-01-15"
+
+[vars]
+SUPABASE_URL = "https://sumjdvqjrozajfzqvmlx.supabase.co"
+
+# Development environment
+[env.development]
+vars = { }
+
+# Production environment
+[env.production]
+vars = { }
+
+# Routes (for production deployment)
+# [[env.production.routes]]
+# pattern = "admin-api.talkai.com/*"
+
+# Add these secrets via wrangler:
+# wrangler secret put ADMIN_KEY
+# wrangler secret put SUPABASE_SERVICE_KEY

@@ -5,6 +5,10 @@ interface UsageData {
   minuteLimit: number;
   usagePercentage: number;
   subscriptionPlan: 'starter' | 'growth' | 'pro';
+  // Credit system fields
+  actualMinutes?: number;
+  usageCredit?: number;
+  netMinutes?: number;
   agentUsage?: Array<{
     agentId: string;
     agentName: string;
@@ -74,7 +78,10 @@ export async function getOrganizationUsage(request: Request, env: any): Promise<
       total_minutes: 0,
       minute_limit: 500,
       usage_percentage: 0,
-      subscription_plan: 'starter'
+      subscription_plan: 'starter',
+      actual_minutes: 0,
+      usage_credit: 0,
+      net_minutes: 0
     };
 
     // Get agent-level usage
@@ -88,13 +95,17 @@ export async function getOrganizationUsage(request: Request, env: any): Promise<
       .eq('month_year', new Date().toISOString().slice(0, 7)); // 'YYYY-MM'
 
     const response: UsageData = {
-      totalMinutes: Number(usage.total_minutes || 0),
+      totalMinutes: Number(usage.total_minutes || 0), // This is now net minutes
       minuteLimit: Number(usage.minute_limit || 500),
-      usagePercentage: Number(usage.usage_percentage || 0),
+      usagePercentage: Number(usage.usage_percentage || 0), // Based on net minutes
       subscriptionPlan: usage.subscription_plan || 'starter',
+      // Credit system fields
+      actualMinutes: Number(usage.actual_minutes || 0),
+      usageCredit: Number(usage.usage_credit || 0),
+      netMinutes: Number(usage.net_minutes || 0),
       agentUsage: agentUsage?.map(item => ({
-        agentId: item.voice_agents?.id || '',
-        agentName: item.voice_agents?.domain || 'Unknown Agent',
+        agentId: (item as any).voice_agents?.id || '',
+        agentName: (item as any).voice_agents?.domain || 'Unknown Agent',
         minutesUsed: Number(item.total_minutes || 0)
       })) || []
     };
@@ -210,10 +221,12 @@ export async function checkUsageNotifications(
         await sendUsageNotificationEmail(
           admin.email,
           notificationLevel,
-          Math.round(usage.total_minutes),
+          Math.round(usage.total_minutes), // This is net minutes
           usage.minute_limit,
           usage.subscription_plan,
-          env
+          env,
+          Math.round(usage.actual_minutes || 0),
+          usage.usage_credit || 0
         );
       }
     }
@@ -243,7 +256,9 @@ async function sendUsageNotificationEmail(
   minutesUsed: number,
   minuteLimit: number,
   plan: string,
-  env: any
+  env: any,
+  actualMinutes?: number,
+  usageCredit?: number
 ): Promise<void> {
   try {
     const emailContent = {
@@ -265,9 +280,12 @@ async function sendUsageNotificationEmail(
             
             <div style="background: #f3f4f6; padding: 20px; border-radius: 8px; margin: 20px 0;">
               <h3 style="margin-top: 0; color: #374151;">Current Usage</h3>
-              <p style="margin: 5px 0;"><strong>Minutes Used:</strong> ${minutesUsed} / ${minuteLimit}</p>
+              <p style="margin: 5px 0;"><strong>Usage:</strong> ${minutesUsed} / ${minuteLimit} minutes (${percentage})</p>
+              ${usageCredit && usageCredit > 0 ? `
+                <p style="margin: 5px 0; color: #059669;"><strong>Credit Applied:</strong> ${usageCredit} minutes</p>
+                <p style="margin: 5px 0; color: #6b7280;"><strong>Actual Usage:</strong> ${actualMinutes || 0} minutes</p>
+              ` : ''}
               <p style="margin: 5px 0;"><strong>Plan:</strong> ${plan.charAt(0).toUpperCase() + plan.slice(1)}</p>
-              <p style="margin: 5px 0;"><strong>Usage:</strong> ${percentage}</p>
             </div>
             
             ${percentage === '90%' ? `

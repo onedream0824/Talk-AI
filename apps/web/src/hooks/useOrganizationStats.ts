@@ -8,6 +8,10 @@ interface OrganizationStats {
   minuteLimit: number;
   usagePercentage: number;
   subscriptionPlan: string;
+  // Credit system fields
+  actualMinutes?: number;
+  usageCredit?: number;
+  netMinutes?: number;
   
   // Aggregated conversation metrics
   totalConversations: number;
