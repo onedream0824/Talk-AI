@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './components/AuthProvider';
 import { DashboardProvider } from './contexts/DashboardContext';
 import { TeamProvider } from './contexts/TeamContext';
 import { AuthGate } from './components/AuthGate';
+import { OrganizationGate } from './components/OrganizationGate';
 import DashboardNew from './components/DashboardNew';
 import Dashboard from './components/Dashboard';
 import LandingStep from './components/steps/LandingStep';
@@ -88,7 +89,9 @@ function App() {
               path="/dashboard" 
               element={
                 <AuthGate redirectTo="/">
-                  <Navigate to="/dashboard/overview" replace />
+                  <OrganizationGate>
+                    <Navigate to="/dashboard/overview" replace />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -96,7 +99,9 @@ function App() {
               path="/dashboard/overview" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardOverviewPage />
+                  <OrganizationGate>
+                    <DashboardOverviewPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -104,7 +109,9 @@ function App() {
               path="/dashboard/profile" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardProfilePage />
+                  <OrganizationGate>
+                    <DashboardProfilePage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -112,7 +119,9 @@ function App() {
               path="/dashboard/voice-agent" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardAgentPage />
+                  <OrganizationGate>
+                    <DashboardAgentPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -120,7 +129,9 @@ function App() {
               path="/dashboard/widget" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardWidgetPage />
+                  <OrganizationGate>
+                    <DashboardWidgetPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -128,7 +139,9 @@ function App() {
               path="/dashboard/content" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardContentPage />
+                  <OrganizationGate>
+                    <DashboardContentPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -136,7 +149,9 @@ function App() {
               path="/dashboard/conversations" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardConversationsPage />
+                  <OrganizationGate>
+                    <DashboardConversationsPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -144,7 +159,9 @@ function App() {
               path="/dashboard/contacts" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardContactsPage />
+                  <OrganizationGate>
+                    <DashboardContactsPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -152,7 +169,9 @@ function App() {
               path="/dashboard/team" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardTeamPage />
+                  <OrganizationGate>
+                    <DashboardTeamPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />
@@ -160,7 +179,9 @@ function App() {
               path="/dashboard/settings" 
               element={
                 <AuthGate redirectTo="/">
-                  <DashboardSettingsPage />
+                  <OrganizationGate>
+                    <DashboardSettingsPage />
+                  </OrganizationGate>
                 </AuthGate>
               } 
             />

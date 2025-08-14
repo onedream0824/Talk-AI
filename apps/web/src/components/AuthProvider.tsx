@@ -41,7 +41,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         redirectUrl = `/invite/${pendingInvitation}`;
         console.log('AuthProvider: OAuth redirect for invitation:', pendingInvitation);
       } else if (authFlow === 'login') {
-        redirectUrl = '/dashboard'; // Sign-in flow goes to dashboard
+        // For login flow, we'll check if they have an org after auth
+        // If not, they'll be redirected to /lookup by OrganizationGate
+        redirectUrl = '/dashboard';
       } else if (authFlow === 'onboarding' && intendedDestination) {
         redirectUrl = intendedDestination; // Use intended destination for onboarding
       }
@@ -83,21 +85,44 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       console.log('AuthProvider: Signing out user');
       
-      const { error } = await supabase.auth.signOut();
+      // Add timeout to prevent hanging
+      const signOutPromise = supabase.auth.signOut();
+      const timeoutPromise = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('Sign out timeout')), 5000)
+      );
+      
+      console.log('AuthProvider: Calling supabase.auth.signOut()...');
+      const { error } = await Promise.race([signOutPromise, timeoutPromise]) as any;
+      
       if (error) {
         console.error('AuthProvider: Sign-out error:', error);
-        throw error;
+        // Don't throw error, still redirect to clear local state
       }
+      
+      console.log('AuthProvider: Supabase sign-out completed');
       
       // Clear onboarding store on sign out
       const { useOnboardingStore } = await import('../store/onboardingStore');
       useOnboardingStore.getState().clearUserData();
       
-      console.log('AuthProvider: Sign-out successful');
+      console.log('AuthProvider: Store cleared, redirecting to homepage');
+      
+      // Navigate to homepage after sign out (even if supabase call failed)
+      window.location.href = '/';
       
     } catch (error: any) {
       console.error('AuthProvider: Sign-out failed:', error);
-      throw error;
+      
+      // If sign out fails, still try to clear local state and redirect
+      try {
+        const { useOnboardingStore } = await import('../store/onboardingStore');
+        useOnboardingStore.getState().clearUserData();
+      } catch (storeError) {
+        console.error('Failed to clear store:', storeError);
+      }
+      
+      console.log('AuthProvider: Force redirecting to homepage due to error');
+      window.location.href = '/';
     }
   };
 

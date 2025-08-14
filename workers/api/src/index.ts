@@ -10,7 +10,6 @@ import { handleGenerateAgent } from './handlers/generateAgent';
 import { createAgent } from './handlers/createAgent';
 import { createVoiceAgent } from './handlers/createVoiceAgent';
 import { linkExistingAgent } from './handlers/linkExistingAgent';
-import { serveWidget } from './handlers/serveWidget';
 import { handleWidgetAnalytics } from './handlers/widgetAnalytics';
 import { handlePricing } from './handlers/pricing';
 import { handleStripeCheckout } from './handlers/stripeCheckout';
@@ -62,17 +61,7 @@ export default {
 			});
 		}
 		
-		// Widget serving endpoints
-		if (url.pathname === '/widget.js' || url.pathname === '/api/agent-config') {
-			const response = await serveWidget(request, env);
-			
-			// Add CORS headers to response
-			Object.entries(corsHeaders).forEach(([key, value]) => {
-				response.headers.set(key, value);
-			});
-			
-			return response;
-		}
+		// Widget analytics endpoint (kept for legacy tracking)
 		
 		// Widget analytics endpoint
 		if (url.pathname === '/api/widget-analytics' && request.method === 'POST') {
@@ -469,7 +458,7 @@ export default {
 		// Default response for unmatched routes
 		return new Response(JSON.stringify({ 
 			error: 'Not found',
-			message: 'Available endpoints: GET /widget.js, GET /api/agent-config, POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, POST /api/calls/poll, GET /api/usage/stats, PATCH /api/update-voice-agent, WS /api/demo/:nonce, GET /health'
+			message: 'Available endpoints: POST /api/widget-analytics, GET /api/lookup, GET /api/scrape, POST /api/generate-agent, POST /api/create-voice-agent, POST /api/price, POST /api/stripe/checkout, POST /api/stripe/webhook, GET /api/snippet, GET /api/vapi/calls, POST /api/calls/poll, GET /api/usage/stats, PATCH /api/update-voice-agent, WS /api/demo/:nonce, GET /health'
 		}), {
 			status: 404,
 			headers: {
