@@ -23,21 +23,21 @@
 	 * Environment Variables & CSP Headers
 	 */
 	"vars": { 
-		"CSP": "script-src 'self' https://cdn.jsdelivr.net https://cdn.vapi.ai; connect-src 'self' https://cdn.jsdelivr.net https://cdn.vapi.ai https://api.vapi.ai wss://api.vapi.ai",
-		"DEMO_ASSISTANT_ID": "demo-assistant-id-placeholder",
-		"HMAC_SECRET": "demo-hmac-secret-placeholder-replace-in-production",
-		"JWT_SECRET": "dev-jwt-secret-for-local-development-only",
-		"STRIPE_SECRET_KEY": "sk_test_51Q7VI707qzBKYXXmwQbAVpOUfOgX6hpl7PEQU4XVA42Q3DnbpIR0IjrLr90Vvvgv8gAVUvWfkLZKFMTAFhjzrsbw00A21HQccf",
-		"SUPABASE_URL": "https://sumjdvqjrozajfzqvmlx.supabase.co",
-		"VAPI_PROD_KEY": "ade4e0d3-7a5b-4452-b167-2d49752d3730",
-		"VAPI_PUBLIC_KEY": "17d89902-07c5-4a12-bb43-3ab0e95c525f",
-		"SUPABASE_SERVICE_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InN1bWpkdnFqcm96YWpmenF2bWx4Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc1MzU4ODM1NywiZXhwIjoyMDY5MTY0MzU3fQ.9IcSdzRF_CDPRXUS-i3IiIVQslBlZirhKIFaMwyF42M",
-		"SENDGRID_API_KEY": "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",
-		"SENDGRID_FROM_EMAIL": "noreply@talkai.com.au",
-		"SENDGRID_FROM_NAME": "Talk AI Team",
-		"FRONTEND_URL": "http://localhost:5173",
-		"WORKER_URL": "https://api.jonas-470.workers.dev",
-		"WEBHOOK_BASE_URL": "https://api.jonas-470.workers.dev"
+		"CSP": "",
+		"DEMO_ASSISTANT_ID": "",
+		"HMAC_SECRET": "",
+		"JWT_SECRET": "",
+		"STRIPE_SECRET_KEY": "",
+		"SUPABASE_URL": "",
+		"VAPI_PROD_KEY": "",
+		"VAPI_PUBLIC_KEY": "",
+		"SUPABASE_SERVICE_KEY": "",
+		"SENDGRID_API_KEY": "",
+		"SENDGRID_FROM_EMAIL": "",
+		"SENDGRID_FROM_NAME": "",
+		"FRONTEND_URL": "",
+		"WORKER_URL": "",
+		"WEBHOOK_BASE_URL": ""
 	},
 
 	/**
